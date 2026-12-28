@@ -1,0 +1,16 @@
+{
+  "name": "universal-phone-finder",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vercel-build": "npm --prefix backend ci && npm --prefix backend run build && npm --prefix web ci && npm --prefix web run build"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.1",
+    "zod": "^3.24.1"
+  }
+}
