@@ -1,0 +1,182 @@
+export interface PublicDevice {
+  id: string;
+  user_id: string;
+  device_name: string;
+  platform: 'android' | 'ios' | 'web';
+  os_version: string;
+  has_push_token: boolean;
+  last_seen_at: string;
+  created_at: string;
+}
+
+export interface TrustedDeviceLink {
+  id: string;
+  owner_user_id: string;
+  device_id: string;
+  linked_device_id: string;
+  status: 'active' | 'revoked';
+  created_at: string;
+  revoked_at: string | null;
+}
+
+export interface FindCommand {
+  id: string;
+  sender_device_id: string;
+  target_device_id: string;
+  requested_actions: Array<'ring' | 'vibrate' | 'torch'>;
+  created_at: string;
+  expires_at: string;
+  status: 'pending' | 'delivered' | 'acknowledged' | 'expired' | 'failed';
+  failure_reason: string | null;
+  acknowledged_at: string | null;
+}
+
+export interface DeviceEvent {
+  id: string;
+  device_id: string;
+  event_type: string;
+  timestamp: string;
+  metadata_minimal: Record<string, string | number | boolean | null>;
+}
+
+export interface AuthResponse {
+  user: { id: string; email_or_phone: string; status: string; created_at: string };
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+}
+
+export interface PairingCodeResponse {
+  pairing_code_id: string;
+  target_device_id: string;
+  pairing_code: string;
+  expires_at: string;
+}
+
+export interface SendCommandResponse {
+  command: FindCommand;
+  target_last_seen_at: string;
+  delivery_note: string;
+}
+
+export class CompanionApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function apiJson<T>(
+  baseUrl: string,
+  path: string,
+  options: { method?: string; token?: string; body?: unknown } = {},
+): Promise<T> {
+  const cleanBase = baseUrl.trim().replace(/\/+$/, '');
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(`${cleanBase}${path}`, {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const msg = typeof data.message === 'string' ? data.message : `HTTP ${res.status} error`;
+    throw new CompanionApiError(res.status, msg);
+  }
+  return data as T;
+}
+
+export const CompanionApi = {
+  register: (baseUrl: string, email_or_phone: string, password: string) =>
+    apiJson<AuthResponse>(baseUrl, '/v1/auth/register', {
+      method: 'POST',
+      body: { email_or_phone, password },
+    }),
+
+  login: (baseUrl: string, email_or_phone: string, password: string) =>
+    apiJson<AuthResponse>(baseUrl, '/v1/auth/login', {
+      method: 'POST',
+      body: { email_or_phone, password },
+    }),
+
+  registerDevice: (baseUrl: string, token: string, device_name: string, os_version: string) =>
+    apiJson<{ device: PublicDevice; device_secret: string }>(baseUrl, '/v1/devices/register', {
+      method: 'POST',
+      token,
+      body: { device_name, platform: 'web', os_version, push_token_ref: null },
+    }),
+
+  listDevices: (baseUrl: string, token: string) =>
+    apiJson<{ devices: PublicDevice[] }>(baseUrl, '/v1/devices', { token }),
+
+  renameDevice: (baseUrl: string, token: string, deviceId: string, device_name: string) =>
+    apiJson<{ device: PublicDevice }>(baseUrl, `/v1/devices/${deviceId}`, {
+      method: 'PATCH',
+      token,
+      body: { device_name, heartbeat: true },
+    }),
+
+  createPairingCode: (baseUrl: string, token: string, deviceId: string) =>
+    apiJson<PairingCodeResponse>(baseUrl, `/v1/devices/${deviceId}/pairing-codes`, {
+      method: 'POST',
+      token,
+      body: {},
+    }),
+
+  acceptPairingLink: (
+    baseUrl: string,
+    token: string,
+    payload: { target_device_id: string; companion_device_id: string; pairing_code: string; explicit_approval: true },
+  ) =>
+    apiJson<{ link: TrustedDeviceLink }>(baseUrl, '/v1/device-links/accept', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  listLinks: (baseUrl: string, token: string) =>
+    apiJson<{ links: TrustedDeviceLink[] }>(baseUrl, '/v1/device-links', { token }),
+
+  revokeLink: (baseUrl: string, token: string, linkId: string) =>
+    apiJson<{ link: TrustedDeviceLink }>(baseUrl, `/v1/device-links/${linkId}`, {
+      method: 'DELETE',
+      token,
+    }),
+
+  sendFindCommand: (
+    baseUrl: string,
+    token: string,
+    payload: {
+      sender_device_id: string;
+      target_device_id: string;
+      requested_actions: Array<'ring' | 'vibrate' | 'torch'>;
+      expires_in_seconds: number;
+    },
+  ) =>
+    apiJson<SendCommandResponse>(baseUrl, '/v1/find-commands', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  listFindCommands: (baseUrl: string, token: string) =>
+    apiJson<{ commands: FindCommand[] }>(baseUrl, '/v1/find-commands', { token }),
+
+  listEvents: (baseUrl: string, token: string) =>
+    apiJson<{ events: DeviceEvent[] }>(baseUrl, '/v1/events', { token }),
+
+  exportPrivacy: (baseUrl: string, token: string) =>
+    apiJson<Record<string, unknown>>(baseUrl, '/v1/privacy/export', { token }),
+
+  deleteAccount: (baseUrl: string, token: string) =>
+    apiJson<{ deleted: boolean; message: string }>(baseUrl, '/v1/account', {
+      method: 'DELETE',
+      token,
+    }),
+};

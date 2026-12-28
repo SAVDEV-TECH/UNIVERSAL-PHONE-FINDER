@@ -18,6 +18,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,13 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.savdevtech.universalphonefinder.dsp.ClapPattern
 import com.savdevtech.universalphonefinder.dsp.SensitivityLevel
+import com.savdevtech.universalphonefinder.dsp.TriggerType
 import com.savdevtech.universalphonefinder.service.ListeningMode
 import com.savdevtech.universalphonefinder.state.FinderViewModel
 import com.savdevtech.universalphonefinder.ui.theme.FinderEmerald
 
 /**
- * Screen 4 — Trigger Setup (Product Plan Section 7, 13 & FR-03):
- * Clap pattern selection, sensitivity tuning, Room Calibration wizard, and live Clap Test Mode.
+ * Screen 4 — Trigger Setup (Product Plan Section 4, 7, 13 & FR-03):
+ * Active local sound triggers (Clap, Whistle, Finger Snap), clap pattern selection,
+ * sensitivity tuning, Room Calibration wizard, and live Test Mode.
  */
 @Composable
 fun TriggerSetupScreen(
@@ -60,6 +63,34 @@ fun TriggerSetupScreen(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
+        // Active local triggers (MVP Clap + P1 Whistle & Finger Snap)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Active local sound triggers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                TriggerToggleRow(
+                    title = TriggerType.CLAP.label,
+                    subtitle = TriggerType.CLAP.description,
+                    checked = config.clapEnabled,
+                    onCheckedChange = { viewModel.toggleTriggerEnabled(clapEnabled = it) }
+                )
+                TriggerToggleRow(
+                    title = "${TriggerType.WHISTLE.label} (P1)",
+                    subtitle = TriggerType.WHISTLE.description,
+                    checked = config.whistleEnabled,
+                    onCheckedChange = { viewModel.toggleTriggerEnabled(whistleEnabled = it) }
+                )
+                TriggerToggleRow(
+                    title = "${TriggerType.SNAP.label} (P1)",
+                    subtitle = TriggerType.SNAP.description,
+                    checked = config.snapEnabled,
+                    onCheckedChange = { viewModel.toggleTriggerEnabled(snapEnabled = it) }
+                )
+            }
+        }
 
         // Pattern selection
         Card(
@@ -215,5 +246,30 @@ fun TriggerSetupScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun TriggerToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

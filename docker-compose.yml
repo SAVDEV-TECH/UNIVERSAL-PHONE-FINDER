@@ -37,5 +37,16 @@ services:
     ports:
       - "3000:3000"
 
+  web:
+    build:
+      context: ./web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+
 volumes:
   upf_pgdata:

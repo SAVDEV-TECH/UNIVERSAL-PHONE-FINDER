@@ -1,0 +1,16 @@
+{
+  "name": "universal-phone-finder-web",
+  "version": "1.0.0",
+  "description": "Universal Phone Finder — Companion Web Dashboard for paired devices and remote Find commands",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "start": "node server.mjs",
+    "dev": "npm run build && node server.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

@@ -47,7 +47,16 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Internal receiver for validated remote Find commands (FCM bridge / local test) -->
+        <!-- Firebase Cloud Messaging receiver for validated remote Find commands -->
+        <service
+            android:name=".service.FinderFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Internal receiver for validated remote Find commands (local bridge / test) -->
         <receiver
             android:name=".service.RemoteCommandReceiver"
             android:exported="false" />

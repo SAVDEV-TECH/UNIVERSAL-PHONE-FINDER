@@ -168,6 +168,22 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
         _clapConfig.value = updated
     }
 
+    fun toggleTriggerEnabled(
+        clapEnabled: Boolean = _clapConfig.value.clapEnabled,
+        whistleEnabled: Boolean = _clapConfig.value.whistleEnabled,
+        snapEnabled: Boolean = _clapConfig.value.snapEnabled
+    ) {
+        // Ensure at least one local acoustic trigger remains enabled
+        val safeClap = if (!clapEnabled && !whistleEnabled && !snapEnabled) true else clapEnabled
+        val updated = _clapConfig.value.copy(
+            clapEnabled = safeClap,
+            whistleEnabled = whistleEnabled,
+            snapEnabled = snapEnabled
+        )
+        prefs.saveClapConfig(updated)
+        _clapConfig.value = updated
+    }
+
     fun updateAlertSettings(transform: (AlertSettings) -> AlertSettings) {
         val updated = transform(_alertSettings.value)
         prefs.saveAlertSettings(updated)
@@ -262,7 +278,7 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
                 token = session.accessToken,
                 deviceName = deviceName.ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}" },
                 osVersion = osVer,
-                pushTokenRef = null // Wired when FCM token is provisioned
+                pushTokenRef = prefs.fcmPushToken
             )
             result.fold(
                 onSuccess = { reg ->

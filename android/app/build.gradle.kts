@@ -71,5 +71,14 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    // Firebase Cloud Messaging (Section 6 — remote companion Find commands)
+    implementation(platform("com.google.firebase:firebase-bom:33.6.0"))
+    implementation("com.google.firebase:firebase-messaging-ktx")
+
     testImplementation("junit:junit:4.13.2")
+}
+
+// Apply Google Services automatically when developer supplies android/app/google-services.json
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

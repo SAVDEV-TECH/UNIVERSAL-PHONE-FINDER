@@ -1,5 +1,20 @@
 package com.savdevtech.universalphonefinder.dsp
 
+enum class TriggerType(val label: String, val description: String) {
+    CLAP(
+        label = "Clap pattern",
+        description = "Two or three deliberate hand claps (MVP default)."
+    ),
+    WHISTLE(
+        label = "Whistle",
+        description = "Sustained clear whistle (1.1–3.5 kHz) for 0.4–1.8 seconds."
+    ),
+    SNAP(
+        label = "Finger snap",
+        description = "Two or three crisp high-frequency finger snaps."
+    )
+}
+
 enum class ClapPattern(val requiredClaps: Int, val label: String, val description: String) {
     DOUBLE_CLAP(
         requiredClaps = 2,
@@ -40,13 +55,17 @@ enum class SensitivityLevel(
 }
 
 /**
- * Deterministic DSP configuration for local clap-pattern detection (Product Plan Section 7).
+ * Deterministic DSP configuration for local clap, whistle, and finger-snap detection
+ * (Product Plan Sections 4 & 7).
  */
 data class ClapDetectorConfig(
     val sampleRateHz: Int = 16_000,
     val frameSizeSamples: Int = 320, // 20 ms at 16 kHz
     val pattern: ClapPattern = ClapPattern.DOUBLE_CLAP,
     val sensitivity: SensitivityLevel = SensitivityLevel.MEDIUM,
+    val clapEnabled: Boolean = true,
+    val whistleEnabled: Boolean = false,
+    val snapEnabled: Boolean = false,
     val highPassCutoffHz: Double = 450.0,
     val minImpulseDurationMs: Long = 18L,
     val maxImpulseDurationMs: Long = 160L,

@@ -244,7 +244,7 @@ class FindModeService : Service() {
 
     private fun runDetectionLoop(mode: ListeningMode) {
         val config = app.preferencesRepository.getClapConfig()
-        val detector = ClapPatternDetector(config)
+        val detector = com.savdevtech.universalphonefinder.dsp.AcousticTriggerEngine(config)
         val frameBuffer = ShortArray(config.frameSizeSamples)
         val audioRecord = createAudioRecord(config.sampleRateHz, config.frameSizeSamples)
         if (audioRecord == null) {
@@ -294,9 +294,14 @@ class FindModeService : Service() {
                         }
                         is DetectorEvent.PatternTriggered -> {
                             val confPct = (event.confidence * 100).toInt()
+                            val triggerLabel = if (event.triggerType == com.savdevtech.universalphonefinder.dsp.TriggerType.CLAP) {
+                                event.pattern.label
+                            } else {
+                                event.triggerType.label
+                            }
                             app.testMetricsStore.recordEvent(
                                 kind = ActivityEventKind.DETECTION_TRIGGERED,
-                                detail = "${event.pattern.label} (${confPct}% confidence, ${event.detectionLatencyMs}ms)",
+                                detail = "$triggerLabel (${confPct}% confidence, ${event.detectionLatencyMs}ms)",
                                 latencyMs = event.detectionLatencyMs,
                                 confidence = event.confidence
                             )
@@ -304,9 +309,9 @@ class FindModeService : Service() {
                                 activeClapCount = 0,
                                 inCooldown = true,
                                 lastStatusMessage = if (mode == ListeningMode.FIND_MODE) {
-                                    "Pattern matched! Alert triggered (${confPct}%)"
+                                    "$triggerLabel matched! Alert triggered (${confPct}%)"
                                 } else {
-                                    "Test passed: ${event.pattern.label} matched (${confPct}%, ${event.detectionLatencyMs}ms)"
+                                    "Test passed: $triggerLabel matched (${confPct}%, ${event.detectionLatencyMs}ms)"
                                 }
                             )
 
@@ -314,7 +319,7 @@ class FindModeService : Service() {
                                 val alertSettings = app.preferencesRepository.getAlertSettings()
                                 app.alertEngine.startAlert(
                                     settings = alertSettings,
-                                    sourceLabel = "${event.pattern.label} detected",
+                                    sourceLabel = "$triggerLabel detected",
                                     onAutoStopped = { updateNotificationIfListening() }
                                 )
                                 updateNotificationIfListening()

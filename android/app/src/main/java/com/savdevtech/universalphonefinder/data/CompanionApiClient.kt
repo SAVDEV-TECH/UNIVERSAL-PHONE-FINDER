@@ -121,6 +121,22 @@ class CompanionApiClient {
             List(arr.length()) { i -> parseDevice(arr.getJSONObject(i)) }
         }
 
+    suspend fun updateDevicePushToken(
+        baseUrl: String,
+        token: String,
+        deviceId: String,
+        pushTokenRef: String
+    ): Result<RemoteDeviceDto> = requestJson(
+        method = "PATCH",
+        baseUrl = baseUrl,
+        path = "/v1/devices/$deviceId",
+        token = token,
+        body = JSONObject().apply {
+            put("push_token_ref", pushTokenRef)
+            put("heartbeat", true)
+        }
+    ).map { json -> parseDevice(json.getJSONObject("device")) }
+
     suspend fun createPairingCode(baseUrl: String, token: String, deviceId: String): Result<PairingCodeDto> =
         requestJson("POST", baseUrl, "/v1/devices/$deviceId/pairing-codes", token, JSONObject()).map { json ->
             PairingCodeDto(

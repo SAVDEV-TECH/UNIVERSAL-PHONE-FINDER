@@ -39,9 +39,15 @@ class PreferencesRepository(context: Context) {
         val sensitivity = SensitivityLevel.entries.firstOrNull { it.name == sensitivityName } ?: SensitivityLevel.MEDIUM
         val calibratedFloor = prefs.getFloat(KEY_NOISE_FLOOR, 0.012f).toDouble()
         val cooldownMs = prefs.getLong(KEY_COOLDOWN_MS, 4_000L)
+        val clapEnabled = prefs.getBoolean(KEY_CLAP_ENABLED, true)
+        val whistleEnabled = prefs.getBoolean(KEY_WHISTLE_ENABLED, false)
+        val snapEnabled = prefs.getBoolean(KEY_SNAP_ENABLED, false)
         return ClapDetectorConfig(
             pattern = pattern,
             sensitivity = sensitivity,
+            clapEnabled = clapEnabled,
+            whistleEnabled = whistleEnabled,
+            snapEnabled = snapEnabled,
             calibratedNoiseFloorRms = calibratedFloor,
             cooldownAfterTriggerMs = cooldownMs
         )
@@ -51,6 +57,9 @@ class PreferencesRepository(context: Context) {
         prefs.edit()
             .putString(KEY_CLAP_PATTERN, config.pattern.name)
             .putString(KEY_SENSITIVITY, config.sensitivity.name)
+            .putBoolean(KEY_CLAP_ENABLED, config.clapEnabled)
+            .putBoolean(KEY_WHISTLE_ENABLED, config.whistleEnabled)
+            .putBoolean(KEY_SNAP_ENABLED, config.snapEnabled)
             .putFloat(KEY_NOISE_FLOOR, config.calibratedNoiseFloorRms.toFloat())
             .putLong(KEY_COOLDOWN_MS, config.cooldownAfterTriggerMs)
             .apply()
@@ -105,6 +114,10 @@ class PreferencesRepository(context: Context) {
         saveCompanionSession(CompanionSession(apiBaseUrl = currentUrl))
     }
 
+    var fcmPushToken: String?
+        get() = prefs.getString(KEY_FCM_TOKEN, null)
+        set(value) = prefs.edit().putString(KEY_FCM_TOKEN, value).apply()
+
     fun wipeAllLocalData() {
         prefs.edit().clear().apply()
     }
@@ -114,6 +127,9 @@ class PreferencesRepository(context: Context) {
         private const val KEY_BATTERY_REVIEWED = "battery_reviewed"
         private const val KEY_CLAP_PATTERN = "clap_pattern"
         private const val KEY_SENSITIVITY = "clap_sensitivity"
+        private const val KEY_CLAP_ENABLED = "trigger_clap_enabled"
+        private const val KEY_WHISTLE_ENABLED = "trigger_whistle_enabled"
+        private const val KEY_SNAP_ENABLED = "trigger_snap_enabled"
         private const val KEY_NOISE_FLOOR = "calibrated_noise_floor"
         private const val KEY_COOLDOWN_MS = "cooldown_ms"
         private const val KEY_ALERT_SOUND = "alert_sound"
@@ -128,5 +144,6 @@ class PreferencesRepository(context: Context) {
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_DEVICE_SECRET = "device_secret"
+        private const val KEY_FCM_TOKEN = "fcm_push_token"
     }
 }

@@ -28,7 +28,8 @@ sealed interface DetectorEvent {
         val pattern: ClapPattern,
         val confidence: Double,
         val clapIntervalsMs: List<Long>,
-        val detectionLatencyMs: Long
+        val detectionLatencyMs: Long,
+        val triggerType: TriggerType = TriggerType.CLAP
     ) : DetectorEvent
 }
 
