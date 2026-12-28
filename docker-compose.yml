@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: universal_phone_finder
+      POSTGRES_USER: upf_user
+      POSTGRES_PASSWORD: upf_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - upf_pgdata:/var/lib/postgresql/data
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U upf_user -d universal_phone_finder"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      NODE_ENV: production
+      DATABASE_URL: postgres://upf_user:upf_dev_password@postgres:5432/universal_phone_finder
+      JWT_SECRET: change-me-in-production-use-32-plus-random-bytes
+      DEVICE_HMAC_SECRET: change-me-in-production-device-hmac-secret
+      MAX_COMMAND_EXPIRY_SECONDS: "120"
+      PAIRING_CODE_TTL_SECONDS: "300"
+      FIND_COMMAND_COOLDOWN_SECONDS: "15"
+      FIND_COMMAND_RATE_LIMIT_PER_HOUR: "20"
+    ports:
+      - "3000:3000"
+
+volumes:
+  upf_pgdata:

@@ -1,0 +1,119 @@
+import type {
+  ConsentRecord,
+  ConsentStatus,
+  Device,
+  DeviceEvent,
+  FindAction,
+  FindCommand,
+  FindCommandStatus,
+  PairingCodeRecord,
+  PermissionType,
+  Platform,
+  Sensitivity,
+  TriggerProfile,
+  TriggerType,
+  TrustedDeviceLink,
+  User,
+} from '../types.js';
+
+export interface CreateDeviceInput {
+  userId: string;
+  deviceName: string;
+  platform: Platform;
+  osVersion: string;
+  pushTokenRef: string | null;
+  deviceSecretHash: string;
+  nowIso: string;
+}
+
+export interface UpdateDeviceInput {
+  deviceName?: string;
+  osVersion?: string;
+  pushTokenRef?: string | null;
+  lastSeenAt?: string;
+}
+
+export interface Repository {
+  // Users
+  createUser(emailOrPhone: string, passwordHash: string, nowIso: string): Promise<User>;
+  findUserByEmailOrPhone(emailOrPhone: string): Promise<User | null>;
+  findUserById(id: string): Promise<User | null>;
+  deleteUserAndData(userId: string): Promise<void>;
+
+  // Devices
+  createDevice(input: CreateDeviceInput): Promise<Device>;
+  listDevicesByUser(userId: string): Promise<Device[]>;
+  findDeviceById(id: string): Promise<Device | null>;
+  updateDevice(id: string, patch: UpdateDeviceInput): Promise<Device | null>;
+
+  // Pairing codes
+  createPairingCode(input: {
+    targetDeviceId: string;
+    ownerUserId: string;
+    codeHash: string;
+    expiresAt: string;
+    nowIso: string;
+  }): Promise<PairingCodeRecord>;
+  findLatestActivePairingCodeForTarget(targetDeviceId: string): Promise<PairingCodeRecord | null>;
+  findPairingCodeById(id: string): Promise<PairingCodeRecord | null>;
+  recordPairingCodeFailure(id: string, failedAttempts: number, lockedUntil: string | null): Promise<void>;
+  markPairingCodeUsed(id: string, usedAt: string): Promise<void>;
+
+  // TrustedDeviceLink
+  createTrustedLink(input: {
+    ownerUserId: string;
+    deviceId: string;
+    linkedDeviceId: string;
+    nowIso: string;
+  }): Promise<TrustedDeviceLink>;
+  findTrustedLinkById(id: string): Promise<TrustedDeviceLink | null>;
+  findActiveTrustedLink(senderDeviceId: string, targetDeviceId: string): Promise<TrustedDeviceLink | null>;
+  listTrustedLinksByOwner(ownerUserId: string): Promise<TrustedDeviceLink[]>;
+  revokeTrustedLink(id: string, revokedAt: string): Promise<TrustedDeviceLink | null>;
+
+  // TriggerProfile
+  upsertTriggerProfile(input: {
+    deviceId: string;
+    triggerType: TriggerType;
+    patternConfig: Record<string, unknown>;
+    sensitivity: Sensitivity;
+    enabled: boolean;
+    nowIso: string;
+  }): Promise<TriggerProfile>;
+  listTriggerProfilesByDevice(deviceId: string): Promise<TriggerProfile[]>;
+
+  // FindCommand
+  createFindCommand(input: {
+    senderDeviceId: string;
+    targetDeviceId: string;
+    requestedActions: FindAction[];
+    createdAt: string;
+    expiresAt: string;
+  }): Promise<FindCommand>;
+  findCommandById(id: string): Promise<FindCommand | null>;
+  updateFindCommandStatus(
+    id: string,
+    status: FindCommandStatus,
+    extra?: { failureReason?: string | null; acknowledgedAt?: string | null },
+  ): Promise<FindCommand | null>;
+  listFindCommandsForDevices(deviceIds: string[], limit?: number): Promise<FindCommand[]>;
+
+  // ConsentRecord
+  upsertConsentRecord(input: {
+    userId: string;
+    deviceId: string;
+    permissionType: PermissionType;
+    status: ConsentStatus;
+    nowIso: string;
+  }): Promise<ConsentRecord>;
+  listConsentRecordsByUser(userId: string): Promise<ConsentRecord[]>;
+
+  // DeviceEvent (privacy-safe diagnostics only; no audio)
+  appendDeviceEvent(input: {
+    deviceId: string;
+    eventType: string;
+    timestamp: string;
+    metadataMinimal: Record<string, string | number | boolean | null>;
+  }): Promise<DeviceEvent>;
+  listDeviceEventsForDevices(deviceIds: string[], limit?: number): Promise<DeviceEvent[]>;
+}

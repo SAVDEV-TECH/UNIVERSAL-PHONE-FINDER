@@ -1,0 +1,390 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { Express } from 'express';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { StubPushProvider } from '../src/push/pushProvider.js';
+
+function createTestHarness(initialNowMs = Date.parse('2026-12-28T10:00:00.000Z')) {
+  let currentNow = initialNowMs;
+  const config = loadConfig({
+    nodeEnv: 'test',
+    jwtSecret: 'test-jwt-secret-with-at-least-thirty-two-bytes-0001',
+    deviceHmacSecret: 'test-hmac-secret-with-at-least-thirty-two-bytes-0001',
+    maxCommandExpirySeconds: 90,
+    defaultCommandExpirySeconds: 45,
+    pairingCodeTtlSeconds: 120,
+    pairingMaxAttempts: 3,
+    pairingLockoutSeconds: 300,
+    findCommandCooldownSeconds: 15,
+    findCommandRateLimitPerHour: 3,
+  });
+  const pushProvider = new StubPushProvider();
+  const { app } = createApp({
+    config,
+    pushProvider,
+    now: () => currentNow,
+  });
+
+  return {
+    app,
+    pushProvider,
+    advanceSeconds(sec: number) {
+      currentNow += sec * 1000;
+    },
+  };
+}
+
+async function registerUser(app: Express, email: string, password = 'StrongPassword123!') {
+  const res = await request(app).post('/v1/auth/register').send({ email_or_phone: email, password });
+  assert.equal(res.status, 201);
+  return res.body as { access_token: string; refresh_token: string; user: { id: string } };
+}
+
+async function registerDevice(
+  app: Express,
+  token: string,
+  name: string,
+  pushTokenRef: string | null = 'fcm-token-valid',
+) {
+  const res = await request(app)
+    .post('/v1/devices/register')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      device_name: name,
+      platform: 'android',
+      os_version: '15',
+      push_token_ref: pushTokenRef,
+    });
+  assert.equal(res.status, 201);
+  return res.body as { device: { id: string; device_name: string }; device_secret: string };
+}
+
+describe('Universal Phone Finder Companion API', () => {
+  it('enforces auth, device ownership isolation, and device updates (FR-07)', async () => {
+    const { app } = createTestHarness();
+
+    const health = await request(app).get('/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.body.privacy_mode, 'no-ambient-audio-storage');
+
+    const alice = await registerUser(app, 'alice@example.com');
+    const bob = await registerUser(app, 'bob@example.com');
+
+    const alicePhone = await registerDevice(app, alice.access_token, 'Alice Pixel 8');
+    await registerDevice(app, bob.access_token, 'Bob Tecno Camon');
+
+    const aliceList = await request(app).get('/v1/devices').set('Authorization', `Bearer ${alice.access_token}`);
+    assert.equal(aliceList.status, 200);
+    assert.equal(aliceList.body.devices.length, 1);
+    assert.equal(aliceList.body.devices[0].device_name, 'Alice Pixel 8');
+
+    // Bob cannot patch Alice's device
+    const hijackPatch = await request(app)
+      .patch(`/v1/devices/${alicePhone.device.id}`)
+      .set('Authorization', `Bearer ${bob.access_token}`)
+      .send({ device_name: 'Hacked Name' });
+    assert.equal(hijackPatch.status, 404);
+
+    // Alice can rename her own device
+    const rename = await request(app)
+      .patch(`/v1/devices/${alicePhone.device.id}`)
+      .set('Authorization', `Bearer ${alice.access_token}`)
+      .send({ device_name: 'Alice Primary Phone', heartbeat: true });
+    assert.equal(rename.status, 200);
+    assert.equal(rename.body.device.device_name, 'Alice Primary Phone');
+  });
+
+  it('enforces explicit approval, one-time expiry, and brute-force lockout on pairing codes (FR-08 & Section 12)', async () => {
+    const harness = createTestHarness();
+    const { app } = harness;
+
+    const user = await registerUser(app, 'pair@example.com');
+    const phone = await registerDevice(app, user.access_token, 'Target Phone');
+    const tablet = await registerDevice(app, user.access_token, 'Companion Tablet');
+
+    const codeRes = await request(app)
+      .post(`/v1/devices/${phone.device.id}/pairing-codes`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send();
+    assert.equal(codeRes.status, 201);
+    const pairingCode: string = codeRes.body.pairing_code;
+
+    // Rejects silent enrolment (explicit_approval must be true)
+    const noApproval = await request(app)
+      .post('/v1/device-links/accept')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        companion_device_id: tablet.device.id,
+        pairing_code: pairingCode,
+        explicit_approval: false,
+      });
+    assert.equal(noApproval.status, 400);
+
+    // 3 wrong guesses trigger brute-force lockout
+    for (let i = 0; i < 3; i++) {
+      const bad = await request(app)
+        .post('/v1/device-links/accept')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({
+          target_device_id: phone.device.id,
+          companion_device_id: tablet.device.id,
+          pairing_code: 'WRONG-CODE',
+          explicit_approval: true,
+        });
+      assert.equal(bad.status, 401);
+    }
+
+    // Even the real code is blocked while locked out
+    const locked = await request(app)
+      .post('/v1/device-links/accept')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        companion_device_id: tablet.device.id,
+        pairing_code: pairingCode,
+        explicit_approval: true,
+      });
+    assert.equal(locked.status, 429);
+
+    // Issue fresh code, let it expire, verify 410 Gone
+    const codeRes2 = await request(app)
+      .post(`/v1/devices/${phone.device.id}/pairing-codes`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send();
+    harness.advanceSeconds(121);
+    const expired = await request(app)
+      .post('/v1/device-links/accept')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        companion_device_id: tablet.device.id,
+        pairing_code: codeRes2.body.pairing_code,
+        explicit_approval: true,
+      });
+    assert.equal(expired.status, 410);
+
+    // Issue fresh code, accept once, then verify replay fails
+    const codeRes3 = await request(app)
+      .post(`/v1/devices/${phone.device.id}/pairing-codes`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send();
+    const ok = await request(app)
+      .post('/v1/device-links/accept')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        companion_device_id: tablet.device.id,
+        pairing_code: codeRes3.body.pairing_code,
+        explicit_approval: true,
+      });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.link.status, 'active');
+
+    const replay = await request(app)
+      .post('/v1/device-links/accept')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        companion_device_id: tablet.device.id,
+        pairing_code: codeRes3.body.pairing_code,
+        explicit_approval: true,
+      });
+    assert.equal(replay.status, 400);
+  });
+
+  it('handles remote Find lifecycle: trust check, server expiry cap, honest offline failure, rate limits, ack, and immediate revocation (FR-09)', async () => {
+    const harness = createTestHarness();
+    const { app, pushProvider } = harness;
+
+    const user = await registerUser(app, 'finder@example.com');
+    const phone = await registerDevice(app, user.access_token, 'Lost Phone', 'fcm-live-token');
+    const offlinePhone = await registerDevice(app, user.access_token, 'Offline Phone', null);
+    const companion = await registerDevice(app, user.access_token, 'Companion Phone', 'fcm-comp');
+
+    // Unpaired device cannot send Find command
+    const denied = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: phone.device.id,
+        requested_actions: ['ring', 'vibrate', 'torch'],
+      });
+    assert.equal(denied.status, 403);
+
+    // Pair companion -> phone and companion -> offlinePhone
+    for (const target of [phone, offlinePhone]) {
+      const pc = await request(app)
+        .post(`/v1/devices/${target.device.id}/pairing-codes`)
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send();
+      const accept = await request(app)
+        .post('/v1/device-links/accept')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({
+          target_device_id: target.device.id,
+          companion_device_id: companion.device.id,
+          pairing_code: pc.body.pairing_code,
+          explicit_approval: true,
+        });
+      assert.equal(accept.status, 201);
+    }
+
+    // Honest offline handling: missing push token returns status=failed with last_seen_at
+    const offlineCmd = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: offlinePhone.device.id,
+        requested_actions: ['ring'],
+      });
+    assert.equal(offlineCmd.status, 201);
+    assert.equal(offlineCmd.body.command.status, 'failed');
+    assert.ok(offlineCmd.body.target_last_seen_at);
+
+    // Send Find command with oversized expiry -> server clamps to maxCommandExpirySeconds (90s)
+    const cmdRes = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: phone.device.id,
+        requested_actions: ['ring', 'vibrate', 'torch'],
+        expires_in_seconds: 500,
+      });
+    assert.equal(cmdRes.status, 201);
+    assert.equal(cmdRes.body.command.status, 'delivered');
+    assert.equal(pushProvider.dispatched.length, 1);
+    const createdMs = Date.parse(cmdRes.body.command.created_at);
+    const expiresMs = Date.parse(cmdRes.body.command.expires_at);
+    assert.equal((expiresMs - createdMs) / 1000, 90);
+
+    // Immediate second command blocked by cooldown (429)
+    const cooldownRes = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: phone.device.id,
+        requested_actions: ['ring'],
+      });
+    assert.equal(cooldownRes.status, 429);
+    assert.equal(cooldownRes.body.reason, 'cooldown');
+
+    // Wrong device secret cannot acknowledge
+    const badAck = await request(app)
+      .post(`/v1/find-commands/${cmdRes.body.command.id}/ack`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        device_secret: 'wrong-secret-value-123456',
+      });
+    assert.equal(badAck.status, 401);
+
+    // Valid target device acknowledges
+    const goodAck = await request(app)
+      .post(`/v1/find-commands/${cmdRes.body.command.id}/ack`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        device_secret: phone.device_secret,
+        alert_started: true,
+      });
+    assert.equal(goodAck.status, 200);
+    assert.equal(goodAck.body.command.status, 'acknowledged');
+    assert.ok(goodAck.body.command.acknowledged_at);
+
+    // Advance past cooldown, send a command that expires without ack
+    harness.advanceSeconds(20);
+    const expCmd = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: phone.device.id,
+        requested_actions: ['ring'],
+        expires_in_seconds: 30,
+      });
+    assert.equal(expCmd.status, 201);
+
+    harness.advanceSeconds(35);
+    const statusAfterExpiry = await request(app)
+      .get(`/v1/find-commands/${expCmd.body.command.id}`)
+      .set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(statusAfterExpiry.status, 200);
+    assert.equal(statusAfterExpiry.body.command.status, 'expired');
+
+    // Revoke link immediately and verify subsequent Find command is rejected
+    const linksRes = await request(app).get('/v1/device-links').set('Authorization', `Bearer ${user.access_token}`);
+    const phoneLink = linksRes.body.links.find(
+      (l: { device_id: string }) => l.device_id === phone.device.id,
+    );
+    const revokeRes = await request(app)
+      .delete(`/v1/device-links/${phoneLink.id}`)
+      .set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(revokeRes.status, 200);
+    assert.equal(revokeRes.body.link.status, 'revoked');
+
+    harness.advanceSeconds(20);
+    const blockedAfterRevoke = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: phone.device.id,
+        requested_actions: ['ring'],
+      });
+    assert.equal(blockedAfterRevoke.status, 403);
+  });
+
+  it('enforces zero-audio privacy rules, consents, data export, and permanent account deletion (FR-10)', async () => {
+    const { app } = createTestHarness();
+    const user = await registerUser(app, 'privacy@example.com');
+    const phone = await registerDevice(app, user.access_token, 'Privacy Phone');
+
+    // Rejects raw audio in DeviceEvent diagnostics
+    const badEvent = await request(app)
+      .post('/v1/events')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        device_id: phone.device.id,
+        event_type: 'clap_detected',
+        metadata_minimal: { raw_audio: 'base64-not-allowed' },
+      });
+    assert.equal(badEvent.status, 400);
+
+    // Records consent and minimal non-audio event
+    const consent = await request(app)
+      .post('/v1/consents')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        device_id: phone.device.id,
+        permission_type: 'microphone',
+        status: 'granted',
+      });
+    assert.equal(consent.status, 200);
+
+    const exportRes = await request(app)
+      .get('/v1/privacy/export')
+      .set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(exportRes.status, 200);
+    assert.equal(exportRes.body.devices.length, 1);
+    assert.equal(exportRes.body.consent_records.length, 1);
+
+    // Delete account and verify token is immediately rejected
+    const delRes = await request(app)
+      .delete('/v1/account')
+      .set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(delRes.status, 200);
+    assert.equal(delRes.body.deleted, true);
+
+    const afterDelete = await request(app)
+      .get('/v1/devices')
+      .set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(afterDelete.status, 401);
+  });
+});

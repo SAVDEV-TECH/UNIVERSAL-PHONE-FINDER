@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Universal Phone Finder</string>
+    <string name="channel_find_mode_name">Find Mode Listening</string>
+    <string name="channel_find_mode_desc">Persistent indicator shown while Find Mode is actively listening for your clap pattern.</string>
+    <string name="channel_alert_name">Phone Finder Alerts</string>
+    <string name="channel_alert_desc">High-priority alerts triggered by a detected clap pattern or a trusted companion device.</string>
+    <string name="notif_listening_title">Find Mode is active</string>
+    <string name="notif_listening_text">Listening locally for your clap pattern. No audio is recorded or uploaded.</string>
+    <string name="notif_alert_title">Phone Finder Alert Active</string>
+    <string name="notif_alert_text">Tap Stop to silence the alert.</string>
+    <string name="action_stop_listening">Stop Listening</string>
+    <string name="action_stop_alert">Stop Alert</string>
+</resources>

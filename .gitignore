@@ -1,0 +1,19 @@
+# Node / Backend
+node_modules/
+backend/dist/
+backend/dist-test/
+backend/.env
+*.log
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Coverage & temp
+coverage/
+.vitest/

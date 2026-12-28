@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Least-privilege permissions (Product Plan Section 5 & 12) -->
+    <!-- Microphone: used ONLY during user-initiated Find Mode or Calibration; zero audio retention -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Foreground service + Android 14+ microphone FGS type for transparent, user-visible listening -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Persistent notification with Stop action while listening (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Haptic alert feedback -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Optional companion backend sync and remote Find commands -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Keep CPU awake briefly while alert is ringing -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Flashlight torch is optional; app functions normally without camera flash hardware -->
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
+
+    <application
+        android:name=".FinderApplication"
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.UniversalPhoneFinder"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Compliant user-initiated foreground service with microphone type -->
+        <service
+            android:name=".service.FindModeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Internal receiver for validated remote Find commands (FCM bridge / local test) -->
+        <receiver
+            android:name=".service.RemoteCommandReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

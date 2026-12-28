@@ -1,0 +1,132 @@
+package com.savdevtech.universalphonefinder.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.savdevtech.universalphonefinder.alert.AlertSettings
+import com.savdevtech.universalphonefinder.dsp.ClapDetectorConfig
+import com.savdevtech.universalphonefinder.dsp.ClapPattern
+import com.savdevtech.universalphonefinder.dsp.SensitivityLevel
+
+data class CompanionSession(
+    val apiBaseUrl: String = "http://10.0.2.2:3000",
+    val accountEmail: String = "",
+    val accessToken: String = "",
+    val refreshToken: String = "",
+    val registeredDeviceId: String = "",
+    val registeredDeviceName: String = "",
+    val deviceSecret: String = ""
+) {
+    val isSignedIn: Boolean get() = accessToken.isNotBlank()
+    val isDeviceRegistered: Boolean get() = registeredDeviceId.isNotBlank()
+}
+
+class PreferencesRepository(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("upf_local_prefs", Context.MODE_PRIVATE)
+
+    var onboardingCompleted: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    var batteryGuidanceReviewed: Boolean
+        get() = prefs.getBoolean(KEY_BATTERY_REVIEWED, false)
+        set(value) = prefs.edit().putBoolean(KEY_BATTERY_REVIEWED, value).apply()
+
+    fun getClapConfig(): ClapDetectorConfig {
+        val patternName = prefs.getString(KEY_CLAP_PATTERN, ClapPattern.DOUBLE_CLAP.name)
+        val sensitivityName = prefs.getString(KEY_SENSITIVITY, SensitivityLevel.MEDIUM.name)
+        val pattern = ClapPattern.entries.firstOrNull { it.name == patternName } ?: ClapPattern.DOUBLE_CLAP
+        val sensitivity = SensitivityLevel.entries.firstOrNull { it.name == sensitivityName } ?: SensitivityLevel.MEDIUM
+        val calibratedFloor = prefs.getFloat(KEY_NOISE_FLOOR, 0.012f).toDouble()
+        val cooldownMs = prefs.getLong(KEY_COOLDOWN_MS, 4_000L)
+        return ClapDetectorConfig(
+            pattern = pattern,
+            sensitivity = sensitivity,
+            calibratedNoiseFloorRms = calibratedFloor,
+            cooldownAfterTriggerMs = cooldownMs
+        )
+    }
+
+    fun saveClapConfig(config: ClapDetectorConfig) {
+        prefs.edit()
+            .putString(KEY_CLAP_PATTERN, config.pattern.name)
+            .putString(KEY_SENSITIVITY, config.sensitivity.name)
+            .putFloat(KEY_NOISE_FLOOR, config.calibratedNoiseFloorRms.toFloat())
+            .putLong(KEY_COOLDOWN_MS, config.cooldownAfterTriggerMs)
+            .apply()
+    }
+
+    fun getAlertSettings(): AlertSettings {
+        return AlertSettings(
+            soundEnabled = prefs.getBoolean(KEY_ALERT_SOUND, true),
+            vibrationEnabled = prefs.getBoolean(KEY_ALERT_VIBRATE, true),
+            torchEnabled = prefs.getBoolean(KEY_ALERT_TORCH, false),
+            boostAlarmVolume = prefs.getBoolean(KEY_ALERT_BOOST_VOL, false),
+            autoStopSeconds = prefs.getInt(KEY_ALERT_AUTO_STOP_SEC, 45)
+        )
+    }
+
+    fun saveAlertSettings(settings: AlertSettings) {
+        prefs.edit()
+            .putBoolean(KEY_ALERT_SOUND, settings.soundEnabled)
+            .putBoolean(KEY_ALERT_VIBRATE, settings.vibrationEnabled)
+            .putBoolean(KEY_ALERT_TORCH, settings.torchEnabled)
+            .putBoolean(KEY_ALERT_BOOST_VOL, settings.boostAlarmVolume)
+            .putInt(KEY_ALERT_AUTO_STOP_SEC, settings.autoStopSeconds)
+            .apply()
+    }
+
+    fun getCompanionSession(): CompanionSession {
+        return CompanionSession(
+            apiBaseUrl = prefs.getString(KEY_API_URL, "http://10.0.2.2:3000") ?: "http://10.0.2.2:3000",
+            accountEmail = prefs.getString(KEY_ACCOUNT_EMAIL, "") ?: "",
+            accessToken = prefs.getString(KEY_ACCESS_TOKEN, "") ?: "",
+            refreshToken = prefs.getString(KEY_REFRESH_TOKEN, "") ?: "",
+            registeredDeviceId = prefs.getString(KEY_DEVICE_ID, "") ?: "",
+            registeredDeviceName = prefs.getString(KEY_DEVICE_NAME, "") ?: "",
+            deviceSecret = prefs.getString(KEY_DEVICE_SECRET, "") ?: ""
+        )
+    }
+
+    fun saveCompanionSession(session: CompanionSession) {
+        prefs.edit()
+            .putString(KEY_API_URL, session.apiBaseUrl)
+            .putString(KEY_ACCOUNT_EMAIL, session.accountEmail)
+            .putString(KEY_ACCESS_TOKEN, session.accessToken)
+            .putString(KEY_REFRESH_TOKEN, session.refreshToken)
+            .putString(KEY_DEVICE_ID, session.registeredDeviceId)
+            .putString(KEY_DEVICE_NAME, session.registeredDeviceName)
+            .putString(KEY_DEVICE_SECRET, session.deviceSecret)
+            .apply()
+    }
+
+    fun clearCompanionSession() {
+        val currentUrl = getCompanionSession().apiBaseUrl
+        saveCompanionSession(CompanionSession(apiBaseUrl = currentUrl))
+    }
+
+    fun wipeAllLocalData() {
+        prefs.edit().clear().apply()
+    }
+
+    companion object {
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_BATTERY_REVIEWED = "battery_reviewed"
+        private const val KEY_CLAP_PATTERN = "clap_pattern"
+        private const val KEY_SENSITIVITY = "clap_sensitivity"
+        private const val KEY_NOISE_FLOOR = "calibrated_noise_floor"
+        private const val KEY_COOLDOWN_MS = "cooldown_ms"
+        private const val KEY_ALERT_SOUND = "alert_sound"
+        private const val KEY_ALERT_VIBRATE = "alert_vibrate"
+        private const val KEY_ALERT_TORCH = "alert_torch"
+        private const val KEY_ALERT_BOOST_VOL = "alert_boost_vol"
+        private const val KEY_ALERT_AUTO_STOP_SEC = "alert_auto_stop_sec"
+        private const val KEY_API_URL = "api_base_url"
+        private const val KEY_ACCOUNT_EMAIL = "account_email"
+        private const val KEY_ACCESS_TOKEN = "access_token"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_DEVICE_NAME = "device_name"
+        private const val KEY_DEVICE_SECRET = "device_secret"
+    }
+}
