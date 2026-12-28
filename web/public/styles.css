@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg: #f4f7fa;
   --surface: #ffffff;
   --surface-alt: #eaf0f6;
@@ -7,6 +8,8 @@
   --text-muted: #526375;
   --primary: #0f2942;
   --primary-hover: #193e61;
+  --primary-fg: #ffffff;
+  --topbar-bg: #0f2942;
   --accent: #00796b;
   --emerald: #1b8a5a;
   --emerald-bg: #e4f6ee;
@@ -16,6 +19,28 @@
   --amber-bg: #fef3c7;
   --radius: 14px;
   --shadow: 0 2px 10px rgba(15, 41, 66, 0.06);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1219;
+  --surface: #131e29;
+  --surface-alt: #1b2a38;
+  --border: #2a3c4e;
+  --text: #eef4fa;
+  --text-muted: #9eb1c4;
+  --primary: #5aa9ff;
+  --primary-hover: #7bbcff;
+  --primary-fg: #061829;
+  --topbar-bg: #0f1b27;
+  --accent: #26a69a;
+  --emerald: #4ade80;
+  --emerald-bg: rgba(34, 197, 94, 0.16);
+  --danger: #f87171;
+  --danger-bg: rgba(239, 68, 68, 0.16);
+  --amber: #fbbf24;
+  --amber-bg: rgba(245, 158, 11, 0.16);
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
 }
 
 * {
@@ -37,7 +62,7 @@ body {
 }
 
 .topbar {
-  background: var(--primary);
+  background: var(--topbar-bg);
   color: #fff;
   padding: 14px 24px;
   display: flex;
@@ -45,6 +70,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .brand {
@@ -58,6 +84,7 @@ body {
   height: 34px;
   border-radius: 10px;
   background: var(--accent);
+  color: #fff;
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -114,7 +141,7 @@ body {
 
 .tab-btn.active {
   background: var(--primary);
-  color: #fff;
+  color: var(--primary-fg);
   border-color: var(--primary);
 }
 
@@ -154,19 +181,19 @@ body {
 .banner.ok {
   background: var(--emerald-bg);
   color: var(--emerald);
-  border: 1px solid #a7e4c9;
+  border: 1px solid var(--emerald);
 }
 
 .banner.error {
   background: var(--danger-bg);
   color: var(--danger);
-  border: 1px solid #f4b7b7;
+  border: 1px solid var(--danger);
 }
 
 .banner.warn {
   background: var(--amber-bg);
   color: var(--amber);
-  border: 1px solid #f5d089;
+  border: 1px solid var(--amber);
 }
 
 .field {
@@ -187,7 +214,7 @@ body {
   border-radius: 8px;
   border: 1px solid var(--border);
   font-size: 14px;
-  background: #fff;
+  background: var(--surface-alt);
   color: var(--text);
 }
 
@@ -214,7 +241,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   background: var(--primary);
-  color: #fff;
+  color: var(--primary-fg);
 }
 
 .btn:hover:not(:disabled) {
@@ -233,7 +260,7 @@ body {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #dde6ef;
+  opacity: 0.88;
 }
 
 .btn-accent {

@@ -8,6 +8,7 @@ import {
 } from './api.js';
 
 type Tab = 'devices' | 'pair' | 'activity' | 'privacy';
+type ThemeMode = 'system' | 'light' | 'dark';
 
 interface StoredSession {
   apiBaseUrl: string;
@@ -17,9 +18,11 @@ interface StoredSession {
 }
 
 const STORAGE_KEY = 'upf_web_companion_session_v1';
+const THEME_STORAGE_KEY = 'upf_web_theme_v1';
 
 interface AppState {
   session: StoredSession;
+  theme: ThemeMode;
   activeTab: Tab;
   devices: PublicDevice[];
   links: TrustedDeviceLink[];
@@ -29,6 +32,22 @@ interface AppState {
   exportedJson: string | null;
   banner: { kind: 'ok' | 'error' | 'warn'; text: string } | null;
   busy: boolean;
+}
+
+function loadTheme(): ThemeMode {
+  const raw = localStorage.getItem(THEME_STORAGE_KEY);
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
+}
+
+function applyTheme(mode: ThemeMode) {
+  localStorage.setItem(THEME_STORAGE_KEY, mode);
+  const resolved =
+    mode === 'system'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light'
+      : mode;
+  document.documentElement.dataset.theme = resolved;
 }
 
 function defaultApiBaseUrl(): string {
@@ -78,6 +97,7 @@ function fmtTime(iso: string): string {
 
 const state: AppState = {
   session: loadSession(),
+  theme: loadTheme(),
   activeTab: 'devices',
   devices: [],
   links: [],
@@ -88,6 +108,11 @@ const state: AppState = {
   banner: null,
   busy: false,
 };
+
+applyTheme(state.theme);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (state.theme === 'system') applyTheme('system');
+});
 
 const rootEl = document.getElementById('app')!;
 
@@ -145,6 +170,8 @@ function deviceLabelById(id: string): string {
 
 function renderHeader(): string {
   const signedIn = Boolean(state.session.accessToken);
+  const themeLabel =
+    state.theme === 'dark' ? 'Theme: Dark' : state.theme === 'light' ? 'Theme: Light' : 'Theme: Auto';
   return `
     <header class="topbar">
       <div class="brand">
@@ -156,6 +183,7 @@ function renderHeader(): string {
       </div>
       <div class="row">
         <span class="privacy-pill">Zero Ambient Audio Stored</span>
+        <button class="btn btn-secondary" id="btn-theme-toggle" title="Cycle Light / Dark / Auto theme">${themeLabel}</button>
         ${
           signedIn
             ? `<button class="btn btn-secondary" id="btn-refresh" ${state.busy ? 'disabled' : ''}>Sync</button>
@@ -491,6 +519,12 @@ function renderDashboard(): string {
 }
 
 function attachHandlers() {
+  document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+    state.theme = state.theme === 'system' ? 'dark' : state.theme === 'dark' ? 'light' : 'system';
+    applyTheme(state.theme);
+    render();
+  });
+
   document.getElementById('btn-refresh')?.addEventListener('click', () => {
     void refreshAll();
   });

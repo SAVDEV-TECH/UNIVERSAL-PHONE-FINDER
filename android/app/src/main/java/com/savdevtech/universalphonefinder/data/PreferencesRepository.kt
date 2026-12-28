@@ -7,6 +7,12 @@ import com.savdevtech.universalphonefinder.dsp.ClapDetectorConfig
 import com.savdevtech.universalphonefinder.dsp.ClapPattern
 import com.savdevtech.universalphonefinder.dsp.SensitivityLevel
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
 data class CompanionSession(
     val apiBaseUrl: String = "http://10.0.2.2:3000",
     val accountEmail: String = "",
@@ -31,6 +37,13 @@ class PreferencesRepository(context: Context) {
     var batteryGuidanceReviewed: Boolean
         get() = prefs.getBoolean(KEY_BATTERY_REVIEWED, false)
         set(value) = prefs.edit().putBoolean(KEY_BATTERY_REVIEWED, value).apply()
+
+    var themeMode: AppThemeMode
+        get() {
+            val saved = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
+            return AppThemeMode.entries.firstOrNull { it.name == saved } ?: AppThemeMode.SYSTEM
+        }
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
 
     fun getClapConfig(): ClapDetectorConfig {
         val patternName = prefs.getString(KEY_CLAP_PATTERN, ClapPattern.DOUBLE_CLAP.name)
@@ -145,5 +158,6 @@ class PreferencesRepository(context: Context) {
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_DEVICE_SECRET = "device_secret"
         private const val KEY_FCM_TOKEN = "fcm_push_token"
+        private const val KEY_THEME_MODE = "app_theme_mode"
     }
 }

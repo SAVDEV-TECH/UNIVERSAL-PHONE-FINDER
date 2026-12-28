@@ -14,7 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -25,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.savdevtech.universalphonefinder.data.AppThemeMode
 import com.savdevtech.universalphonefinder.service.ListeningMode
 import com.savdevtech.universalphonefinder.state.FinderViewModel
 import com.savdevtech.universalphonefinder.ui.theme.FinderAlertRed
@@ -46,7 +51,7 @@ import com.savdevtech.universalphonefinder.ui.theme.FinderEmerald
 /**
  * Screen 3 — Home (Product Plan Section 13 & FR-02):
  * Obvious primary Find Mode toggle, live local listening status, quick alert test,
- * and direct access to Alert Settings and Permissions.
+ * theme switcher, and direct access to Alert Settings and Permissions.
  */
 @Composable
 fun HomeScreen(
@@ -59,6 +64,7 @@ fun HomeScreen(
     val alert by viewModel.alertState.collectAsState()
     val perms by viewModel.permissions.collectAsState()
     val config by viewModel.clapConfig.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshPermissions()
@@ -73,11 +79,27 @@ fun HomeScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Universal Phone Finder",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Universal Phone Finder",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            IconButton(onClick = { viewModel.cycleThemeMode() }) {
+                Icon(
+                    imageVector = when (themeMode) {
+                        AppThemeMode.DARK -> Icons.Default.DarkMode
+                        AppThemeMode.LIGHT -> Icons.Default.LightMode
+                        AppThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                    },
+                    contentDescription = "Switch theme (${themeMode.label})"
+                )
+            }
+        }
 
         // Primary Find Mode Toggle Card — immediately obvious primary action
         Card(

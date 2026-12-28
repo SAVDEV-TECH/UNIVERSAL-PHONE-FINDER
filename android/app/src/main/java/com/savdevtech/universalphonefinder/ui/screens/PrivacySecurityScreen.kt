@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.savdevtech.universalphonefinder.data.AppThemeMode
 import com.savdevtech.universalphonefinder.service.ListeningMode
 import com.savdevtech.universalphonefinder.state.FinderViewModel
 import com.savdevtech.universalphonefinder.ui.theme.FinderAlertRed
@@ -34,8 +36,8 @@ import com.savdevtech.universalphonefinder.ui.theme.FinderEmerald
 
 /**
  * Screen 9 — Privacy & Security (Product Plan Section 12, 13 & FR-10):
- * Live listening indicator, permission revocation shortcut, trusted devices summary,
- * privacy-safe data export, and account/local data deletion.
+ * Live listening indicator, theme appearance, permission revocation shortcut,
+ * trusted devices summary, privacy-safe data export, and account/local data deletion.
  */
 @Composable
 fun PrivacySecurityScreen(
@@ -47,6 +49,7 @@ fun PrivacySecurityScreen(
     val listening by viewModel.listeningState.collectAsState()
     val perms by viewModel.permissions.collectAsState()
     val companion by viewModel.companion.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
 
     val micActiveNow = listening.mode != ListeningMode.IDLE
 
@@ -58,10 +61,29 @@ fun PrivacySecurityScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            text = "Privacy & Security",
+            text = "Privacy, Appearance & Security",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
+        // Appearance (Light / Dark / System)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("App theme", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+            }
+        }
 
         // Live Microphone Indicator Card
         Card(

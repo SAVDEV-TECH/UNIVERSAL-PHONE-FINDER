@@ -13,6 +13,7 @@ import com.savdevtech.universalphonefinder.FinderApplication
 import com.savdevtech.universalphonefinder.alert.AlertRuntimeState
 import com.savdevtech.universalphonefinder.alert.AlertSettings
 import com.savdevtech.universalphonefinder.data.ActivityEventKind
+import com.savdevtech.universalphonefinder.data.AppThemeMode
 import com.savdevtech.universalphonefinder.data.CompanionSession
 import com.savdevtech.universalphonefinder.data.PairingCodeDto
 import com.savdevtech.universalphonefinder.data.RemoteDeviceDto
@@ -68,6 +69,23 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _onboardingDone = MutableStateFlow(prefs.onboardingCompleted)
     val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(prefs.themeMode)
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: AppThemeMode) {
+        prefs.themeMode = mode
+        _themeMode.value = mode
+    }
+
+    fun cycleThemeMode() {
+        val next = when (_themeMode.value) {
+            AppThemeMode.SYSTEM -> AppThemeMode.DARK
+            AppThemeMode.DARK -> AppThemeMode.LIGHT
+            AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
+        }
+        setThemeMode(next)
+    }
 
     private val _clapConfig = MutableStateFlow(prefs.getClapConfig())
     val clapConfig: StateFlow<ClapDetectorConfig> = _clapConfig.asStateFlow()
