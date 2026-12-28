@@ -45,6 +45,7 @@ services:
       - api
     environment:
       PORT: "8080"
+      API_UPSTREAM: "http://api:3000"
     ports:
       - "8080:8080"
 

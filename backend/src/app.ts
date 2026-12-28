@@ -35,8 +35,14 @@ export function createApp(options: CreateAppOptions) {
 
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet());
-  app.use(cors());
+  const corsMiddleware = cors({
+    origin: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
+  app.use(corsMiddleware);
+  app.options('*', corsMiddleware);
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/health', (_req, res) => {

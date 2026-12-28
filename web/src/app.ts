@@ -31,13 +31,17 @@ interface AppState {
   busy: boolean;
 }
 
+function defaultApiBaseUrl(): string {
+  return window.location.origin;
+}
+
 function loadSession(): StoredSession {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<StoredSession>;
       return {
-        apiBaseUrl: parsed.apiBaseUrl || 'http://localhost:3000',
+        apiBaseUrl: parsed.apiBaseUrl || defaultApiBaseUrl(),
         email: parsed.email || '',
         accessToken: parsed.accessToken || '',
         companionDeviceId: parsed.companionDeviceId || '',
@@ -47,7 +51,7 @@ function loadSession(): StoredSession {
     // Fallback to default
   }
   return {
-    apiBaseUrl: 'http://localhost:3000',
+    apiBaseUrl: defaultApiBaseUrl(),
     email: '',
     accessToken: '',
     companionDeviceId: '',
