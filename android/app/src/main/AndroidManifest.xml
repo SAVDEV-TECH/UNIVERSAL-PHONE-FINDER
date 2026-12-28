@@ -15,8 +15,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Keep CPU awake briefly while alert is ringing -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Camera: used ONLY when the user taps Scan Pairing QR Code -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Flashlight torch is optional; app functions normally without camera flash hardware -->
+    <!-- Camera & flashlight torch are optional; app functions normally without camera hardware -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.camera.flash"
         android:required="false" />

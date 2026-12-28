@@ -6,6 +6,13 @@ import {
   type PublicDevice,
   type TrustedDeviceLink,
 } from './api.js';
+import {
+  decodePairingUri,
+  encodePairingUri,
+  renderQrSvg,
+  startCameraQrScan,
+  type ActiveQrScanner,
+} from './qr.js';
 
 type Tab = 'devices' | 'pair' | 'activity' | 'privacy';
 type ThemeMode = 'system' | 'light' | 'dark';
@@ -308,10 +315,16 @@ function renderPairTab(): string {
     .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.device_name)} (${escapeHtml(d.platform)})</option>`)
     .join('');
 
+  const qrUri = state.generatedCode
+    ? encodePairingUri(state.generatedCode.target_device_id, state.generatedCode.pairing_code)
+    : '';
   const codeDisplay = state.generatedCode
     ? `
       <div class="code-box">
-        <div class="muted">One-time pairing code</div>
+        <div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;margin-bottom:8px;">
+          ${renderQrSvg(qrUri, 184)}
+        </div>
+        <div class="muted">Scan QR on your phone or enter this one-time code</div>
         <div class="code">${escapeHtml(state.generatedCode.pairing_code)}</div>
         <div class="mono muted">Target ID: ${escapeHtml(state.generatedCode.target_device_id)}</div>
         <div class="muted">Expires: ${escapeHtml(fmtTime(state.generatedCode.expires_at))}</div>
@@ -356,22 +369,30 @@ function renderPairTab(): string {
   return `
     <div class="grid-2">
       <div class="card">
-        <h3>1. Generate One-Time Pairing Code</h3>
-        <p class="muted">Create a short-lived code for one of your devices so another trusted device can pair with explicit approval.</p>
+        <h3>1. Generate One-Time Code &amp; QR</h3>
+        <p class="muted">Create a short-lived code and scannable QR for one of your devices so another trusted device can pair with explicit approval.</p>
         <form id="gen-code-form">
           <div class="field">
             <label for="gen-target-select">Target device</label>
             <select id="gen-target-select" ${state.devices.length === 0 ? 'disabled' : ''}>${deviceOptions}</select>
           </div>
-          <button type="submit" class="btn" ${state.devices.length === 0 || state.busy ? 'disabled' : ''}>Generate Expiring Code</button>
+          <button type="submit" class="btn" ${state.devices.length === 0 || state.busy ? 'disabled' : ''}>Generate Expiring Code &amp; QR</button>
         </form>
         ${codeDisplay}
       </div>
 
       <div class="card">
         <h3>2. Pair This Browser to a Phone</h3>
-        <p class="muted">Enter the target phone's UUID and its one-time code. Silent enrolment is blocked by design.</p>
+        <p class="muted">Scan the target phone's pairing QR code with your camera, or enter the code manually. Silent enrolment is blocked by design.</p>
         ${!me ? `<div class="banner warn">Register this browser on the Devices tab before pairing.</div>` : ''}
+        <div class="row" style="margin-bottom:12px;">
+          <button type="button" id="btn-open-qr-scan" class="btn btn-secondary" ${!me ? 'disabled' : ''}>Scan Pairing QR Code (Camera)</button>
+          <button type="button" id="btn-stop-qr-scan" class="btn btn-danger" style="display:none;">Stop Camera</button>
+        </div>
+        <div id="qr-scanner-box" style="display:none;margin-bottom:12px;">
+          <video id="qr-video" playsinline muted style="width:100%;max-height:240px;border-radius:10px;background:#000;object-fit:cover;"></video>
+          <p class="muted" style="margin:6px 0 0;">Point camera at the target phone's Universal Phone Finder QR code.</p>
+        </div>
         <form id="accept-pair-form">
           <div class="field">
             <label for="pair-target-id">Target Device ID (UUID)</label>
@@ -674,7 +695,60 @@ function attachHandlers() {
     }
   });
 
+  let activeScanner: ActiveQrScanner | null = null;
+  const stopScannerUi = () => {
+    activeScanner?.stop();
+    activeScanner = null;
+    const box = document.getElementById('qr-scanner-box');
+    const stopBtn = document.getElementById('btn-stop-qr-scan');
+    if (box) box.style.display = 'none';
+    if (stopBtn) stopBtn.style.display = 'none';
+  };
+
+  document.getElementById('btn-stop-qr-scan')?.addEventListener('click', stopScannerUi);
+
+  document.getElementById('btn-open-qr-scan')?.addEventListener('click', async () => {
+    const box = document.getElementById('qr-scanner-box');
+    const video = document.getElementById('qr-video') as HTMLVideoElement | null;
+    const stopBtn = document.getElementById('btn-stop-qr-scan');
+    if (!box || !video || !stopBtn) return;
+    stopScannerUi();
+    box.style.display = 'block';
+    stopBtn.style.display = 'inline-block';
+    activeScanner = await startCameraQrScan(
+      video,
+      (raw) => {
+        stopScannerUi();
+        const parsed = decodePairingUri(raw);
+        if (!parsed) {
+          setBanner('error', 'Unrecognized QR code. Scan a Universal Phone Finder pairing QR code.');
+          render();
+          return;
+        }
+        const targetInput = document.getElementById('pair-target-id') as HTMLInputElement | null;
+        const codeInput = document.getElementById('pair-code-input') as HTMLInputElement | null;
+        const approvalChk = document.getElementById('pair-explicit-approval') as HTMLInputElement | null;
+        if (targetInput) targetInput.value = parsed.targetDeviceId;
+        if (codeInput) codeInput.value = parsed.pairingCode;
+        if (approvalChk) approvalChk.checked = false;
+        setBanner('ok', 'QR scanned! Review the Target Device ID, check explicit approval, and tap Approve & Link.');
+        const existingBanner = document.querySelector('.banner');
+        if (existingBanner) {
+          existingBanner.className = 'banner ok';
+          existingBanner.textContent =
+            'QR scanned! Review the Target Device ID, check explicit approval, and tap Approve & Link.';
+        }
+      },
+      (errMsg) => {
+        stopScannerUi();
+        setBanner('warn', errMsg);
+        render();
+      },
+    );
+  });
+
   document.getElementById('accept-pair-form')?.addEventListener('submit', async (e) => {
+    stopScannerUi();
     e.preventDefault();
     const targetId = (document.getElementById('pair-target-id') as HTMLInputElement).value.trim();
     const code = (document.getElementById('pair-code-input') as HTMLInputElement).value.trim();
