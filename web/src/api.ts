@@ -179,4 +179,21 @@ export const CompanionApi = {
       method: 'DELETE',
       token,
     }),
+
+  upsertTriggerProfile: (
+    baseUrl: string,
+    token: string,
+    deviceId: string,
+    payload: {
+      trigger_type: 'clap' | 'whistle' | 'snap';
+      pattern_config: Record<string, unknown>;
+      sensitivity: 'low' | 'medium' | 'high';
+      enabled: boolean;
+    },
+  ) =>
+    apiJson<{ trigger_profile: Record<string, unknown> }>(baseUrl, `/v1/devices/${deviceId}/trigger-profiles`, {
+      method: 'PUT',
+      token,
+      body: payload,
+    }),
 };

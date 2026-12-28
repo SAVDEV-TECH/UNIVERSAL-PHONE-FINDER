@@ -14,7 +14,7 @@ import {
   type ActiveQrScanner,
 } from './qr.js';
 
-type Tab = 'devices' | 'pair' | 'activity' | 'privacy';
+type Tab = 'dashboard' | 'find_dsp' | 'devices' | 'pair' | 'activity' | 'security';
 type ThemeMode = 'system' | 'light' | 'dark';
 
 interface StoredSession {
@@ -105,7 +105,7 @@ function fmtTime(iso: string): string {
 const state: AppState = {
   session: loadSession(),
   theme: loadTheme(),
-  activeTab: 'devices',
+  activeTab: 'dashboard',
   devices: [],
   links: [],
   commands: [],
@@ -503,10 +503,120 @@ function renderActivityTab(): string {
   `;
 }
 
-function renderPrivacyTab(): string {
+function renderDashboardOverviewTab(): string {
+  const activeLinks = state.links.filter((l) => l.status === 'active').length;
+  const androidCount = state.devices.filter((d) => d.platform === 'android').length;
   return `
     <div class="card">
-      <h3>Privacy &amp; Data Controls (FR-10)</h3>
+      <h2>Dashboard</h2>
+      <p class="muted" style="margin:0;">
+        Choose any module below to configure local Android DSP detection, manage devices, pair effortlessly with QR, review test activity, or control security.
+      </p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="row-between">
+          <h3>1. Android Find Mode &amp; DSP</h3>
+          <span class="pill active">Local DSP</span>
+        </div>
+        <p class="muted">Configure on-device Double/Triple Clap, P1 Whistle, and P1 Finger Snap trigger profiles for your Android phones (${androidCount} Android device(s)).</p>
+        <button type="button" class="btn dash-nav-btn" data-go-tab="find_dsp">Open Android Find Mode &amp; DSP</button>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>2. My Device</h3>
+          <span class="pill active">${state.devices.length} Registered</span>
+        </div>
+        <p class="muted">View your registered phones and browsers, check online/push readiness, and send rate-limited remote Find alerts.</p>
+        <button type="button" class="btn dash-nav-btn" data-go-tab="devices">Open My Device</button>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>3. Pair Trusted Device</h3>
+          <span class="pill active">${activeLinks} Active Link(s)</span>
+        </div>
+        <p class="muted">Pair your device effortlessly with scannable one-time QR codes, camera scanning, explicit approval, and instant revocation.</p>
+        <button type="button" class="btn btn-accent dash-nav-btn" data-go-tab="pair">Open Pair Trusted Device</button>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>4. Test Dashboard &amp; Activity</h3>
+          <span class="pill pending">${state.commands.length} Command(s)</span>
+        </div>
+        <p class="muted">Inspect remote Find delivery outcomes, field-trial events, and privacy-safe diagnostics with zero audio recordings stored.</p>
+        <button type="button" class="btn dash-nav-btn" data-go-tab="activity">Open Test Dashboard &amp; Activity</button>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>5. Security</h3>
+          <span class="pill active">Zero Audio</span>
+        </div>
+        <p class="muted">Review zero-audio guarantees, export privacy-safe JSON account data, or permanently delete your account.</p>
+        <button type="button" class="btn dash-nav-btn" data-go-tab="security">Open Security</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderFindDspTab(): string {
+  const deviceOptions = state.devices
+    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.device_name)} (${escapeHtml(d.platform)})</option>`)
+    .join('');
+
+  return `
+    <div class="card">
+      <h2>Android Find Mode &amp; DSP</h2>
+      <p class="muted">
+        Acoustic detection runs 100% locally on your Android device (20 ms frames, 450 Hz high-pass filter, 4-band Goertzel spectral flux, Hann-windowed whistle detector, adaptive room floor). Sync your non-audio trigger profile below.
+      </p>
+      <form id="dsp-profile-form">
+        <div class="field">
+          <label for="dsp-device-select">Target Android device</label>
+          <select id="dsp-device-select" ${state.devices.length === 0 ? 'disabled' : ''}>${deviceOptions}</select>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="dsp-trigger-type">Trigger type</label>
+            <select id="dsp-trigger-type">
+              <option value="clap">Clap pattern (MVP default)</option>
+              <option value="whistle">Whistle (P1 — 1.15–3.4 kHz)</option>
+              <option value="snap">Finger snap (P1 — &gt;1.8 kHz)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dsp-pattern">Clap / Snap sequence</label>
+            <select id="dsp-pattern">
+              <option value="DOUBLE_CLAP">Double (2 claps / snaps)</option>
+              <option value="TRIPLE_CLAP">Triple (3 claps / snaps)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="dsp-sensitivity">Sensitivity preset</label>
+          <select id="dsp-sensitivity">
+            <option value="low">Low (Strict — noisy rooms)</option>
+            <option value="medium" selected>Medium (Balanced)</option>
+            <option value="high">High (Sensitive — quiet rooms)</option>
+          </select>
+        </div>
+        <label class="checkbox-row">
+          <input id="dsp-enabled" type="checkbox" checked />
+          <span>Enable this local acoustic trigger profile on the selected device</span>
+        </label>
+        <button type="submit" class="btn btn-accent" ${state.devices.length === 0 || state.busy ? 'disabled' : ''}>Save Trigger Profile</button>
+      </form>
+    </div>
+  `;
+}
+
+function renderSecurityTab(): string {
+  return `
+    <div class="card">
+      <h3>Security &amp; Privacy Controls (FR-10)</h3>
       <p class="muted">
         Signed in as <strong>${escapeHtml(state.session.email)}</strong> on
         <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
@@ -527,13 +637,17 @@ function renderPrivacyTab(): string {
 
 function renderDashboard(): string {
   const tabContent =
-    state.activeTab === 'devices'
-      ? renderDevicesTab()
-      : state.activeTab === 'pair'
-        ? renderPairTab()
-        : state.activeTab === 'activity'
-          ? renderActivityTab()
-          : renderPrivacyTab();
+    state.activeTab === 'dashboard'
+      ? renderDashboardOverviewTab()
+      : state.activeTab === 'find_dsp'
+        ? renderFindDspTab()
+        : state.activeTab === 'devices'
+          ? renderDevicesTab()
+          : state.activeTab === 'pair'
+            ? renderPairTab()
+            : state.activeTab === 'activity'
+              ? renderActivityTab()
+              : renderSecurityTab();
 
   return `
     <main class="container">
@@ -542,11 +656,13 @@ function renderDashboard(): string {
           ? `<div class="banner ${state.banner.kind}">${escapeHtml(state.banner.text)}</div>`
           : ''
       }
-      <nav class="tabs" aria-label="Companion sections">
-        <button class="tab-btn ${state.activeTab === 'devices' ? 'active' : ''}" data-tab="devices">My Devices (${state.devices.length})</button>
-        <button class="tab-btn ${state.activeTab === 'pair' ? 'active' : ''}" data-tab="pair">Pair Device</button>
-        <button class="tab-btn ${state.activeTab === 'activity' ? 'active' : ''}" data-tab="activity">Find Activity (${state.commands.length})</button>
-        <button class="tab-btn ${state.activeTab === 'privacy' ? 'active' : ''}" data-tab="privacy">Privacy &amp; Security</button>
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button class="tab-btn ${state.activeTab === 'dashboard' ? 'active' : ''}" data-tab="dashboard">Dashboard</button>
+        <button class="tab-btn ${state.activeTab === 'find_dsp' ? 'active' : ''}" data-tab="find_dsp">Android Find Mode &amp; DSP</button>
+        <button class="tab-btn ${state.activeTab === 'devices' ? 'active' : ''}" data-tab="devices">My Device (${state.devices.length})</button>
+        <button class="tab-btn ${state.activeTab === 'pair' ? 'active' : ''}" data-tab="pair">Pair Trusted Device</button>
+        <button class="tab-btn ${state.activeTab === 'activity' ? 'active' : ''}" data-tab="activity">Test Dashboard &amp; Activity (${state.commands.length})</button>
+        <button class="tab-btn ${state.activeTab === 'security' ? 'active' : ''}" data-tab="security">Security</button>
       </nav>
       ${tabContent}
     </main>
@@ -625,9 +741,47 @@ function attachHandlers() {
 
   document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.activeTab = (btn.dataset.tab as Tab) ?? 'devices';
+      state.activeTab = (btn.dataset.tab as Tab) ?? 'dashboard';
       render();
     });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.dash-nav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeTab = (btn.dataset.goTab as Tab) ?? 'dashboard';
+      render();
+    });
+  });
+
+  document.getElementById('dsp-profile-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const deviceId = (document.getElementById('dsp-device-select') as HTMLSelectElement).value;
+    const triggerType = (document.getElementById('dsp-trigger-type') as HTMLSelectElement).value as
+      | 'clap'
+      | 'whistle'
+      | 'snap';
+    const pattern = (document.getElementById('dsp-pattern') as HTMLSelectElement).value;
+    const sensitivity = (document.getElementById('dsp-sensitivity') as HTMLSelectElement).value as
+      | 'low'
+      | 'medium'
+      | 'high';
+    const enabled = (document.getElementById('dsp-enabled') as HTMLInputElement).checked;
+    state.busy = true;
+    render();
+    try {
+      await CompanionApi.upsertTriggerProfile(state.session.apiBaseUrl, state.session.accessToken, deviceId, {
+        trigger_type: triggerType,
+        pattern_config: { pattern },
+        sensitivity,
+        enabled,
+      });
+      setBanner('ok', `Saved ${triggerType.toUpperCase()} (${sensitivity}) trigger profile for ${deviceLabelById(deviceId)}.`);
+    } catch (err) {
+      setBanner('error', err instanceof Error ? err.message : 'Failed to save trigger profile');
+    } finally {
+      state.busy = false;
+      render();
+    }
   });
 
   document.getElementById('register-web-device-form')?.addEventListener('submit', async (e) => {

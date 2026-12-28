@@ -59,13 +59,18 @@ fun HomeScreen(
     onOpenPermissions: () -> Unit,
     onOpenAlertSettings: () -> Unit,
     onOpenTriggerSetup: () -> Unit,
-    onOpenPairDevice: () -> Unit
+    onOpenPairDevice: () -> Unit,
+    onOpenMyDevices: () -> Unit,
+    onOpenActivity: () -> Unit,
+    onOpenSecurity: () -> Unit
 ) {
     val listening by viewModel.listeningState.collectAsState()
     val alert by viewModel.alertState.collectAsState()
     val perms by viewModel.permissions.collectAsState()
     val config by viewModel.clapConfig.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val metrics by viewModel.testMetrics.collectAsState()
+    val companion by viewModel.companion.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshPermissions()
@@ -283,31 +288,51 @@ fun HomeScreen(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Pair your device effortlessly",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Link another phone or browser in seconds with a QR scan or one-time code to ring this phone remotely.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(
-                    onClick = onOpenPairDevice,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Pair a Device Now")
-                }
-            }
-        }
+        // Unified 5-Module Dashboard Hub
+        Text(
+            text = "Dashboard",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        DashboardModuleCard(
+            title = "1. Android Find Mode & DSP",
+            subtitle = "${config.pattern.label} • ${config.sensitivity.label} • Floor ${"%.3f".format(config.calibratedNoiseFloorRms)} RMS",
+            actionLabel = "Open",
+            onClick = onOpenTriggerSetup
+        )
+
+        DashboardModuleCard(
+            title = "2. My Device",
+            subtitle = if (companion.session.isDeviceRegistered) {
+                "${companion.session.registeredDeviceName} • ${companion.devices.size} device(s)"
+            } else {
+                "Manage registered devices and send remote Find alerts"
+            },
+            actionLabel = "Open",
+            onClick = onOpenMyDevices
+        )
+
+        DashboardModuleCard(
+            title = "3. Pair Trusted Device",
+            subtitle = "Pair your device effortlessly with QR scan or one-time code • ${companion.links.count { it.status == "active" }} active link(s)",
+            actionLabel = "Pair",
+            onClick = onOpenPairDevice
+        )
+
+        DashboardModuleCard(
+            title = "4. Test Dashboard & Activity",
+            subtitle = "Detections: ${metrics.detectionsCount} • Missed: ${metrics.missedPatternsCount} • False alerts: ${metrics.falseActivationsCount}",
+            actionLabel = "Open",
+            onClick = onOpenActivity
+        )
+
+        DashboardModuleCard(
+            title = "5. Security",
+            subtitle = "Mic ${if (isFindModeOn) "Active (Local)" else "Inactive"} • Zero audio saved • Theme: ${themeMode.label}",
+            actionLabel = "Open",
+            onClick = onOpenSecurity
+        )
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -323,6 +348,40 @@ fun HomeScreen(
                     text = "Local-first guarantee: acoustic detection runs entirely on this phone with zero network requirement and zero saved recordings.",
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardModuleCard(
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedButton(onClick = onClick) {
+                Text(actionLabel)
             }
         }
     }

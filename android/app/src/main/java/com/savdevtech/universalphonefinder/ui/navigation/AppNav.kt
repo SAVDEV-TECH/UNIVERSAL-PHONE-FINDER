@@ -62,11 +62,11 @@ object Routes {
 private data class BottomNavTab(val route: String, val label: String, val icon: ImageVector)
 
 private val bottomTabs = listOf(
-    BottomNavTab(Routes.HOME, "Home", Icons.Default.Home),
-    BottomNavTab(Routes.TRIGGERS, "Triggers", Icons.Default.Tune),
-    BottomNavTab(Routes.DEVICES, "Devices", Icons.Default.Devices),
+    BottomNavTab(Routes.HOME, "Dashboard", Icons.Default.Home),
+    BottomNavTab(Routes.TRIGGERS, "Find & DSP", Icons.Default.Tune),
+    BottomNavTab(Routes.DEVICES, "My Device", Icons.Default.Devices),
     BottomNavTab(Routes.ACTIVITY, "Activity", Icons.Default.History),
-    BottomNavTab(Routes.PRIVACY, "Privacy", Icons.Default.Security)
+    BottomNavTab(Routes.PRIVACY, "Security", Icons.Default.Security)
 )
 
 @Composable
@@ -164,7 +164,10 @@ fun UniversalPhoneFinderApp(viewModel: FinderViewModel) {
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenAlertSettings = { navController.navigate(Routes.ALERT_SETTINGS) },
                     onOpenTriggerSetup = { navController.navigate(Routes.TRIGGERS) },
-                    onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) }
+                    onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) },
+                    onOpenMyDevices = { navController.navigate(Routes.DEVICES) },
+                    onOpenActivity = { navController.navigate(Routes.ACTIVITY) },
+                    onOpenSecurity = { navController.navigate(Routes.PRIVACY) }
                 )
             }
             composable(Routes.TRIGGERS) {
