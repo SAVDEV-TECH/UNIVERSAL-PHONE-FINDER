@@ -92,16 +92,6 @@ async function apiJson<T>(
   return data as T;
 }
 
-export interface TriggerProfile {
-  id: string;
-  device_id: string;
-  trigger_type: 'clap' | 'whistle' | 'snap';
-  pattern_config: Record<string, unknown>;
-  sensitivity: 'low' | 'medium' | 'high';
-  enabled: boolean;
-  updated_at: string;
-}
-
 export const CompanionApi = {
   register: (baseUrl: string, email_or_phone: string, password: string) =>
     apiJson<AuthResponse>(baseUrl, '/v1/auth/register', {
@@ -180,26 +170,6 @@ export const CompanionApi = {
 
   listEvents: (baseUrl: string, token: string) =>
     apiJson<{ events: DeviceEvent[] }>(baseUrl, '/v1/events', { token }),
-
-  listTriggerProfiles: (baseUrl: string, token: string, deviceId: string) =>
-    apiJson<{ trigger_profiles: TriggerProfile[] }>(baseUrl, `/v1/devices/${deviceId}/trigger-profiles`, { token }),
-
-  saveTriggerProfile: (
-    baseUrl: string,
-    token: string,
-    deviceId: string,
-    payload: {
-      trigger_type: 'clap' | 'whistle' | 'snap';
-      pattern_config: Record<string, unknown>;
-      sensitivity: 'low' | 'medium' | 'high';
-      enabled: boolean;
-    },
-  ) =>
-    apiJson<{ trigger_profile: TriggerProfile }>(baseUrl, `/v1/devices/${deviceId}/trigger-profiles`, {
-      method: 'PUT',
-      token,
-      body: payload,
-    }),
 
   exportPrivacy: (baseUrl: string, token: string) =>
     apiJson<Record<string, unknown>>(baseUrl, '/v1/privacy/export', { token }),
