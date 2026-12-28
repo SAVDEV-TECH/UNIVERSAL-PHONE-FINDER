@@ -324,10 +324,11 @@ function renderPairTab(): string {
         <div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;margin-bottom:8px;">
           ${renderQrSvg(qrUri, 184)}
         </div>
-        <div class="muted">Scan QR on your phone or enter this one-time code</div>
+        <div class="muted">Scan QR on your phone or copy the one-tap pairing link</div>
         <div class="code">${escapeHtml(state.generatedCode.pairing_code)}</div>
         <div class="mono muted">Target ID: ${escapeHtml(state.generatedCode.target_device_id)}</div>
-        <div class="muted">Expires: ${escapeHtml(fmtTime(state.generatedCode.expires_at))}</div>
+        <div class="muted" style="margin-bottom:10px;">Expires: ${escapeHtml(fmtTime(state.generatedCode.expires_at))}</div>
+        <button type="button" id="btn-copy-pair-link" class="btn btn-secondary" data-uri="${escapeHtml(qrUri)}">Copy Pairing Link</button>
       </div>
     `
     : '';
@@ -367,6 +368,18 @@ function renderPairTab(): string {
         </table>`;
 
   return `
+    <div class="card">
+      <h2 style="margin-bottom:6px;">Pair your device effortlessly</h2>
+      <p class="muted" style="margin:0 0 12px;">
+        Connect your Infinix, Tecno, Samsung, Pixel, or browser in seconds — scan a QR code or paste a one-time link so you never have to type long device IDs manually.
+      </p>
+      <div class="row">
+        <span class="pill active">1. Show QR on phone</span>
+        <span class="pill active">2. Scan or paste link</span>
+        <span class="pill active">3. Approve &amp; ring anytime</span>
+      </div>
+    </div>
+
     <div class="grid-2">
       <div class="card">
         <h3>1. Generate One-Time Code &amp; QR</h3>
@@ -383,10 +396,11 @@ function renderPairTab(): string {
 
       <div class="card">
         <h3>2. Pair This Browser to a Phone</h3>
-        <p class="muted">Scan the target phone's pairing QR code with your camera, or enter the code manually. Silent enrolment is blocked by design.</p>
+        <p class="muted">Scan the target phone's pairing QR code with your camera, or paste a pairing link to auto-fill instantly. Silent enrolment is blocked by design.</p>
         ${!me ? `<div class="banner warn">Register this browser on the Devices tab before pairing.</div>` : ''}
         <div class="row" style="margin-bottom:12px;">
-          <button type="button" id="btn-open-qr-scan" class="btn btn-secondary" ${!me ? 'disabled' : ''}>Scan Pairing QR Code (Camera)</button>
+          <button type="button" id="btn-open-qr-scan" class="btn" ${!me ? 'disabled' : ''}>Scan Pairing QR Code (Camera)</button>
+          <button type="button" id="btn-paste-pair-link" class="btn btn-secondary" ${!me ? 'disabled' : ''}>Paste Pairing Link</button>
           <button type="button" id="btn-stop-qr-scan" class="btn btn-danger" style="display:none;">Stop Camera</button>
         </div>
         <div id="qr-scanner-box" style="display:none;margin-bottom:12px;">
@@ -395,7 +409,7 @@ function renderPairTab(): string {
         </div>
         <form id="accept-pair-form">
           <div class="field">
-            <label for="pair-target-id">Target Device ID (UUID)</label>
+            <label for="pair-target-id">Target Device ID (auto-filled by QR or link)</label>
             <input id="pair-target-id" type="text" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
           </div>
           <div class="field">
@@ -704,6 +718,46 @@ function attachHandlers() {
     if (box) box.style.display = 'none';
     if (stopBtn) stopBtn.style.display = 'none';
   };
+
+  document.getElementById('btn-copy-pair-link')?.addEventListener('click', async (e) => {
+    const uri = (e.currentTarget as HTMLButtonElement).dataset.uri ?? '';
+    if (!uri) return;
+    try {
+      await navigator.clipboard.writeText(uri);
+      setBanner('ok', 'Copied one-time pairing link to clipboard.');
+    } catch {
+      setBanner('warn', `Copy this pairing link: ${uri}`);
+    }
+    render();
+  });
+
+  document.getElementById('btn-paste-pair-link')?.addEventListener('click', async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      const parsed = decodePairingUri(clip);
+      if (!parsed) {
+        setBanner('error', 'Clipboard does not contain a valid Universal Phone Finder pairing link.');
+        render();
+        return;
+      }
+      const targetInput = document.getElementById('pair-target-id') as HTMLInputElement | null;
+      const codeInput = document.getElementById('pair-code-input') as HTMLInputElement | null;
+      const approvalChk = document.getElementById('pair-explicit-approval') as HTMLInputElement | null;
+      if (targetInput) targetInput.value = parsed.targetDeviceId;
+      if (codeInput) codeInput.value = parsed.pairingCode;
+      if (approvalChk) approvalChk.checked = false;
+      setBanner('ok', 'Pasted pairing link! Review the device ID, check explicit approval, and tap Approve & Link.');
+      const existingBanner = document.querySelector('.banner');
+      if (existingBanner) {
+        existingBanner.className = 'banner ok';
+        existingBanner.textContent =
+          'Pasted pairing link! Review the device ID, check explicit approval, and tap Approve & Link.';
+      }
+    } catch {
+      setBanner('warn', 'Clipboard read blocked by browser — scan the QR code or enter the code manually.');
+      render();
+    }
+  });
 
   document.getElementById('btn-stop-qr-scan')?.addEventListener('click', stopScannerUi);
 

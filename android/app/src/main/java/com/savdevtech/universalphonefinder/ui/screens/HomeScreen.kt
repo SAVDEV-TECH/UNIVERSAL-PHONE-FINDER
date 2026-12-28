@@ -58,7 +58,8 @@ fun HomeScreen(
     viewModel: FinderViewModel,
     onOpenPermissions: () -> Unit,
     onOpenAlertSettings: () -> Unit,
-    onOpenTriggerSetup: () -> Unit
+    onOpenTriggerSetup: () -> Unit,
+    onOpenPairDevice: () -> Unit
 ) {
     val listening by viewModel.listeningState.collectAsState()
     val alert by viewModel.alertState.collectAsState()
@@ -279,6 +280,32 @@ fun HomeScreen(
                 Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 Text("Permissions")
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Pair your device effortlessly",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Link another phone or browser in seconds with a QR scan or one-time code to ring this phone remotely.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    onClick = onOpenPairDevice,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Pair a Device Now")
+                }
             }
         }
 

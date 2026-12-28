@@ -163,7 +163,8 @@ fun UniversalPhoneFinderApp(viewModel: FinderViewModel) {
                     viewModel = viewModel,
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenAlertSettings = { navController.navigate(Routes.ALERT_SETTINGS) },
-                    onOpenTriggerSetup = { navController.navigate(Routes.TRIGGERS) }
+                    onOpenTriggerSetup = { navController.navigate(Routes.TRIGGERS) },
+                    onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) }
                 )
             }
             composable(Routes.TRIGGERS) {
