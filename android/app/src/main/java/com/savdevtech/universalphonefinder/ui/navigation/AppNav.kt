@@ -4,39 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,45 +37,50 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.savdevtech.universalphonefinder.state.FinderViewModel
 import com.savdevtech.universalphonefinder.ui.screens.AlertSettingsScreen
+import com.savdevtech.universalphonefinder.ui.screens.AutomationScreen
+import com.savdevtech.universalphonefinder.ui.screens.DiagnosticsScreen
 import com.savdevtech.universalphonefinder.ui.screens.FindActivityScreen
 import com.savdevtech.universalphonefinder.ui.screens.HomeScreen
 import com.savdevtech.universalphonefinder.ui.screens.MyDevicesScreen
+import com.savdevtech.universalphonefinder.ui.screens.NotificationCentreScreen
+import com.savdevtech.universalphonefinder.ui.screens.OnboardingScreen
 import com.savdevtech.universalphonefinder.ui.screens.PairDeviceScreen
 import com.savdevtech.universalphonefinder.ui.screens.PermissionsSetupScreen
-import com.savdevtech.universalphonefinder.ui.screens.PrivacySecurityScreen
+import com.savdevtech.universalphonefinder.ui.screens.RecoveryScreen
+import com.savdevtech.universalphonefinder.ui.screens.SecurityCentreScreen
+import com.savdevtech.universalphonefinder.ui.screens.SettingsScreen
 import com.savdevtech.universalphonefinder.ui.screens.TriggerSetupScreen
-import com.savdevtech.universalphonefinder.ui.screens.WelcomeScreen
+import com.savdevtech.universalphonefinder.ui.screens.TrustedPeopleScreen
 import com.savdevtech.universalphonefinder.ui.theme.FinderAlertRed
-import kotlinx.coroutines.launch
 
 object Routes {
-    const val WELCOME = "welcome"
+    const val ONBOARDING = "onboarding"
     const val PERMISSIONS = "permissions"
     const val HOME = "home"
-    const val TRIGGERS = "triggers"
-    const val ALERT_SETTINGS = "alert_settings"
     const val DEVICES = "devices"
+    const val FIND_CENTRE = "find_centre"
+    const val RECOVERY = "recovery"
     const val PAIR_DEVICE = "pair_device"
+    const val AUTOMATION = "automation"
+    const val TRUSTED_PEOPLE = "trusted_people"
+    const val NOTIFICATIONS = "notifications"
+    const val DIAGNOSTICS = "diagnostics"
+    const val SECURITY = "security"
+    const val SETTINGS = "settings"
+    const val ALERT_SETTINGS = "alert_settings"
     const val ACTIVITY = "activity"
-    const val PRIVACY = "privacy"
 }
 
-private data class VerticalDashboardItem(
-    val route: String,
-    val label: String,
-    val icon: ImageVector
+private data class BottomNavTab(val route: String, val label: String, val icon: ImageVector)
+
+private val bottomTabs = listOf(
+    BottomNavTab(Routes.HOME, "Home", Icons.Default.Home),
+    BottomNavTab(Routes.DEVICES, "Devices", Icons.Default.Devices),
+    BottomNavTab(Routes.FIND_CENTRE, "Find", Icons.Default.Radar),
+    BottomNavTab(Routes.RECOVERY, "Recovery", Icons.Default.LocationOn),
+    BottomNavTab(Routes.SETTINGS, "Settings", Icons.Default.Settings)
 )
 
-private val verticalDashboardItems = listOf(
-    VerticalDashboardItem(Routes.HOME, "Dashboard", Icons.Default.Dashboard),
-    VerticalDashboardItem(Routes.TRIGGERS, "Android Find Mode & DSP", Icons.Default.Tune),
-    VerticalDashboardItem(Routes.DEVICES, "My Device", Icons.Default.Devices),
-    VerticalDashboardItem(Routes.PAIR_DEVICE, "Pair Trusted Device", Icons.Default.QrCode2),
-    VerticalDashboardItem(Routes.ACTIVITY, "Test Dashboard & Activity", Icons.Default.History),
-    VerticalDashboardItem(Routes.PRIVACY, "Security", Icons.Default.Security)
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UniversalPhoneFinderApp(viewModel: FinderViewModel) {
     val navController = rememberNavController()
@@ -97,171 +89,171 @@ fun UniversalPhoneFinderApp(viewModel: FinderViewModel) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    val showDashboardChrome = currentRoute != Routes.WELCOME && currentRoute != Routes.PERMISSIONS
+    val showBottomBar = currentRoute != Routes.ONBOARDING
 
-    val currentTitle = verticalDashboardItems.firstOrNull { it.route == currentRoute }?.label
-        ?: when (currentRoute) {
-            Routes.ALERT_SETTINGS -> "Alert Settings"
-            else -> "Universal Phone Finder"
-        }
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = showDashboardChrome,
-        drawerContent = {
-            ModalDrawerSheet {
-                Spacer(Modifier.height(16.dp))
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(
-                        text = "Universal Phone Finder",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Vertical Dashboard",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                verticalDashboardItems.forEach { item ->
-                    NavigationDrawerItem(
-                        label = { Text(item.label) },
-                        selected = currentRoute == item.route,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            navController.navigate(item.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                    )
+    Scaffold(
+        topBar = {
+            if (alertState.isActive) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FinderAlertRed)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ALERT ACTIVE",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = alertState.sourceLabel,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Button(
+                        onClick = { viewModel.stopAlert() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = FinderAlertRed
+                        )
+                    ) {
+                        Text("STOP ALERT", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        }
-    ) {
-        Scaffold(
-            topBar = {
-                Column {
-                    if (alertState.isActive) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(FinderAlertRed)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "ALERT ACTIVE",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = alertState.sourceLabel,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            Button(
-                                onClick = { viewModel.stopAlert() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = FinderAlertRed
-                                )
-                            ) {
-                                Text("STOP ALERT", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    if (showDashboardChrome) {
-                        TopAppBar(
-                            title = { Text(currentTitle, fontWeight = FontWeight.SemiBold) },
-                            navigationIcon = {
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = "Open vertical dashboard menu"
-                                    )
+        },
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    bottomTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                            }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) }
                         )
                     }
                 }
             }
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = if (onboardingDone) Routes.HOME else Routes.WELCOME,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                composable(Routes.WELCOME) {
-                    WelcomeScreen(onContinueToPermissions = { navController.navigate(Routes.PERMISSIONS) })
-                }
-                composable(Routes.PERMISSIONS) {
-                    PermissionsSetupScreen(
-                        viewModel = viewModel,
-                        onDone = {
-                            navController.navigate(Routes.HOME) {
-                                popUpTo(Routes.WELCOME) { inclusive = true }
-                            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            composable(Routes.ONBOARDING) {
+                OnboardingScreen(
+                    viewModel = viewModel,
+                    onFinishToHome = {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(Routes.ONBOARDING) { inclusive = true }
                         }
-                    )
-                }
-                composable(Routes.HOME) {
-                    HomeScreen(
-                        viewModel = viewModel,
-                        onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
-                        onOpenAlertSettings = { navController.navigate(Routes.ALERT_SETTINGS) },
-                        onOpenTriggerSetup = { navController.navigate(Routes.TRIGGERS) },
-                        onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) }
-                    )
-                }
-                composable(Routes.TRIGGERS) {
-                    TriggerSetupScreen(
-                        viewModel = viewModel,
-                        onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) }
-                    )
-                }
-                composable(Routes.ALERT_SETTINGS) {
-                    AlertSettingsScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(Routes.DEVICES) {
-                    MyDevicesScreen(
-                        viewModel = viewModel,
-                        onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) }
-                    )
-                }
-                composable(Routes.PAIR_DEVICE) {
-                    PairDeviceScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(Routes.ACTIVITY) {
-                    FindActivityScreen(viewModel = viewModel)
-                }
-                composable(Routes.PRIVACY) {
-                    PrivacySecurityScreen(
-                        viewModel = viewModel,
-                        onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
-                        onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) }
-                    )
-                }
+                    },
+                    onFinishToPair = {
+                        navController.navigate(Routes.PAIR_DEVICE) {
+                            popUpTo(Routes.ONBOARDING) { inclusive = true }
+                        }
+                    }
+                )
+            }
+            composable(Routes.PERMISSIONS) {
+                PermissionsSetupScreen(
+                    viewModel = viewModel,
+                    onDone = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.HOME) {
+                HomeScreen(
+                    viewModel = viewModel,
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
+                    onOpenAlertSettings = { navController.navigate(Routes.ALERT_SETTINGS) },
+                    onOpenTriggerSetup = { navController.navigate(Routes.FIND_CENTRE) },
+                    onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) },
+                    onOpenRecovery = { navController.navigate(Routes.RECOVERY) },
+                    onOpenAutomation = { navController.navigate(Routes.AUTOMATION) },
+                    onOpenTrustedPeople = { navController.navigate(Routes.TRUSTED_PEOPLE) },
+                    onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                    onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                    onOpenSecurity = { navController.navigate(Routes.SECURITY) },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                )
+            }
+            composable(Routes.DEVICES) {
+                MyDevicesScreen(
+                    viewModel = viewModel,
+                    onOpenPairDevice = { navController.navigate(Routes.PAIR_DEVICE) }
+                )
+            }
+            composable(Routes.FIND_CENTRE) {
+                TriggerSetupScreen(
+                    viewModel = viewModel,
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) }
+                )
+            }
+            composable(Routes.RECOVERY) {
+                RecoveryScreen(viewModel = viewModel)
+            }
+            composable(Routes.PAIR_DEVICE) {
+                PairDeviceScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.AUTOMATION) {
+                AutomationScreen(viewModel = viewModel)
+            }
+            composable(Routes.TRUSTED_PEOPLE) {
+                TrustedPeopleScreen(viewModel = viewModel)
+            }
+            composable(Routes.NOTIFICATIONS) {
+                NotificationCentreScreen(viewModel = viewModel)
+            }
+            composable(Routes.DIAGNOSTICS) {
+                DiagnosticsScreen(
+                    viewModel = viewModel,
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) }
+                )
+            }
+            composable(Routes.SECURITY) {
+                SecurityCentreScreen(
+                    viewModel = viewModel,
+                    onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                    onOpenPairing = { navController.navigate(Routes.PAIR_DEVICE) }
+                )
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onOpenSecurity = { navController.navigate(Routes.SECURITY) },
+                    onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                    onOpenAlertSettings = { navController.navigate(Routes.ALERT_SETTINGS) },
+                    onReplayOnboarding = { navController.navigate(Routes.ONBOARDING) }
+                )
+            }
+            composable(Routes.ALERT_SETTINGS) {
+                AlertSettingsScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.ACTIVITY) {
+                FindActivityScreen(viewModel = viewModel)
             }
         }
     }

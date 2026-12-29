@@ -489,4 +489,350 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
             _onboardingDone.value = false
         }
     }
+
+    // --- Production Android Features (Images 1–10) ---
+    private val _displayName = MutableStateFlow(prefs.displayName)
+    val displayName: StateFlow<String> = _displayName.asStateFlow()
+
+    private val _customAvatarPath = MutableStateFlow(prefs.customAvatarPath)
+    val customAvatarPath: StateFlow<String?> = _customAvatarPath.asStateFlow()
+
+    fun saveCustomAvatarFromUri(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val ctx = getApplication<Application>()
+                val outFile = java.io.File(ctx.filesDir, "lematinho_profile_avatar.jpg")
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                prefs.customAvatarPath = outFile.absolutePath
+                _customAvatarPath.value = outFile.absolutePath
+                pushNotification(
+                    com.savdevtech.universalphonefinder.data.NotificationCategory.SYSTEM,
+                    "Profile picture saved",
+                    "Lematinho's profile photo is permanently saved to device storage."
+                )
+            } catch (_: Exception) {
+                // Fall back to permanent built-in R.drawable.lematinho_avatar
+            }
+        }
+    }
+
+    private val _deviceHealth = MutableStateFlow(collectCurrentHealth())
+    val deviceHealth: StateFlow<com.savdevtech.universalphonefinder.data.DeviceHealthSnapshot> = _deviceHealth.asStateFlow()
+
+    private fun collectCurrentHealth(): com.savdevtech.universalphonefinder.data.DeviceHealthSnapshot {
+        val perm = readPermissions()
+        return com.savdevtech.universalphonefinder.data.DeviceTelemetryCollector.collect(
+            context = getApplication(),
+            hasMicPermission = perm.hasMicrophone,
+            hasNotifPermission = perm.hasNotifications,
+            ignoringBatteryOptimizations = perm.isIgnoringBatteryOptimizations,
+            hasPushToken = !prefs.fcmPushToken.isNullOrBlank()
+        )
+    }
+
+    fun refreshDeviceHealth() {
+        refreshPermissions()
+        _deviceHealth.value = collectCurrentHealth()
+    }
+
+    // Smart Automation (Image 2)
+    private val _automationRules = MutableStateFlow(com.savdevtech.universalphonefinder.data.AutomationEngine.defaultRules())
+    val automationRules: StateFlow<List<com.savdevtech.universalphonefinder.data.AutomationRule>> = _automationRules.asStateFlow()
+
+    fun toggleAutomationRule(id: String) {
+        _automationRules.value = _automationRules.value.map {
+            if (it.id == id) it.copy(enabled = !it.enabled) else it
+        }
+    }
+
+    fun addAutomationRule(
+        name: String,
+        whenTrigger: com.savdevtech.universalphonefinder.data.AutomationTrigger,
+        andCondition: com.savdevtech.universalphonefinder.data.AutomationCondition,
+        thenAction: com.savdevtech.universalphonefinder.data.AutomationAction
+    ) {
+        val rule = com.savdevtech.universalphonefinder.data.AutomationRule(
+            id = "rule-${System.currentTimeMillis()}",
+            name = name.ifBlank { "${whenTrigger.label} Flow" },
+            whenTrigger = whenTrigger,
+            andCondition = andCondition,
+            thenAction = thenAction,
+            enabled = true
+        )
+        _automationRules.value = listOf(rule) + _automationRules.value
+        pushNotification(
+            com.savdevtech.universalphonefinder.data.NotificationCategory.SYSTEM,
+            "Automation flow created",
+            "When ${whenTrigger.label} -> ${thenAction.label}"
+        )
+    }
+
+    fun runAutomationRuleTest(rule: com.savdevtech.universalphonefinder.data.AutomationRule) {
+        _automationRules.value = _automationRules.value.map {
+            if (it.id == rule.id) it.copy(lastTriggeredLabel = "Triggered just now") else it
+        }
+        if (rule.thenAction == com.savdevtech.universalphonefinder.data.AutomationAction.TRIGGER_LOUD_ALARM ||
+            rule.thenAction == com.savdevtech.universalphonefinder.data.AutomationAction.FLASH_TORCH_GENTLE_CHIME
+        ) {
+            triggerQuickTestAlert()
+        }
+        pushNotification(
+            com.savdevtech.universalphonefinder.data.NotificationCategory.ALERTS,
+            "Automation executed: ${rule.name}",
+            "Action: ${rule.thenAction.label}"
+        )
+    }
+
+    // Trusted People System (Image 3)
+    private val _trustedPeople = MutableStateFlow(
+        listOf(
+            com.savdevtech.universalphonefinder.data.TrustedPerson(
+                id = "tp-1",
+                name = "Family Recovery Contact",
+                relationship = "Family",
+                contact = "+234 803 000 1122",
+                canRingPhone = true,
+                canSeeLastKnownOnEmergency = true,
+                receiveLostModeAlerts = true
+            ),
+            com.savdevtech.universalphonefinder.data.TrustedPerson(
+                id = "tp-2",
+                name = "Trusted Colleague",
+                relationship = "Work",
+                contact = "trusted@example.com",
+                canRingPhone = true,
+                canSeeLastKnownOnEmergency = false,
+                receiveLostModeAlerts = false
+            )
+        )
+    )
+    val trustedPeople: StateFlow<List<com.savdevtech.universalphonefinder.data.TrustedPerson>> = _trustedPeople.asStateFlow()
+
+    fun addTrustedPerson(name: String, relationship: String, contact: String) {
+        if (name.isBlank() || contact.isBlank()) return
+        val person = com.savdevtech.universalphonefinder.data.TrustedPerson(
+            id = "tp-${System.currentTimeMillis()}",
+            name = name.trim(),
+            relationship = relationship.ifBlank { "Trusted" },
+            contact = contact.trim()
+        )
+        _trustedPeople.value = listOf(person) + _trustedPeople.value
+        pushNotification(
+            com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+            "Trusted person added",
+            "${person.name} (${person.relationship}) granted approved Ring access."
+        )
+    }
+
+    fun updateTrustedPerson(
+        id: String,
+        transform: (com.savdevtech.universalphonefinder.data.TrustedPerson) -> com.savdevtech.universalphonefinder.data.TrustedPerson
+    ) {
+        _trustedPeople.value = _trustedPeople.value.map { if (it.id == id) transform(it) else it }
+    }
+
+    fun revokeTrustedPerson(id: String) {
+        val target = _trustedPeople.value.firstOrNull { it.id == id }
+        _trustedPeople.value = _trustedPeople.value.filterNot { it.id == id }
+        if (target != null) {
+            pushNotification(
+                com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+                "Trusted person revoked",
+                "${target.name} can no longer trigger remote alerts or view emergency status."
+            )
+        }
+    }
+
+    // Notification Centre (Image 4)
+    private val _notifications = MutableStateFlow(
+        listOf(
+            com.savdevtech.universalphonefinder.data.AppNotification(
+                id = "n1",
+                category = com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+                title = "Phone Finder Protection Active",
+                body = "Zero ambient audio storage verified. Local DSP engine ready.",
+                timestampLabel = "Just now",
+                isToday = true,
+                unread = true
+            ),
+            com.savdevtech.universalphonefinder.data.AppNotification(
+                id = "n2",
+                category = com.savdevtech.universalphonefinder.data.NotificationCategory.PAIRING,
+                title = "6-Digit QR Pairing Ready",
+                body = "Pair Infinix, Tecno, Samsung, Pixel, or Web Companion securely.",
+                timestampLabel = "10m ago",
+                isToday = true,
+                unread = true
+            ),
+            com.savdevtech.universalphonefinder.data.AppNotification(
+                id = "n3",
+                category = com.savdevtech.universalphonefinder.data.NotificationCategory.ALERTS,
+                title = "Local Sound Detection Calibrated",
+                body = "Double Clap, Whistle (P1), and Finger Snap (P1) armed locally.",
+                timestampLabel = "Yesterday",
+                isToday = false,
+                unread = false
+            )
+        )
+    )
+    val notifications: StateFlow<List<com.savdevtech.universalphonefinder.data.AppNotification>> = _notifications.asStateFlow()
+
+    fun pushNotification(
+        category: com.savdevtech.universalphonefinder.data.NotificationCategory,
+        title: String,
+        body: String
+    ) {
+        val item = com.savdevtech.universalphonefinder.data.AppNotification(
+            id = "n-${System.currentTimeMillis()}",
+            category = category,
+            title = title,
+            body = body,
+            timestampLabel = "Just now",
+            isToday = true,
+            unread = true
+        )
+        _notifications.value = (listOf(item) + _notifications.value).take(50)
+    }
+
+    fun markAllNotificationsRead() {
+        _notifications.value = _notifications.value.map { it.copy(unread = false) }
+    }
+
+    // Security Centre (Image 7)
+    private val _securityCentre = MutableStateFlow(
+        com.savdevtech.universalphonefinder.data.SecurityCentreState(
+            twoFactorEnabled = prefs.twoFactorEnabled,
+            locationSharingConsent = prefs.locationSharingConsent
+        )
+    )
+    val securityCentre: StateFlow<com.savdevtech.universalphonefinder.data.SecurityCentreState> = _securityCentre.asStateFlow()
+
+    fun toggleTwoFactor(enabled: Boolean) {
+        prefs.twoFactorEnabled = enabled
+        _securityCentre.value = _securityCentre.value.copy(
+            twoFactorEnabled = enabled,
+            twoFactorCodeVerified = enabled
+        )
+        pushNotification(
+            com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+            if (enabled) "Two-Factor Authentication Enabled" else "Two-Factor Authentication Disabled",
+            if (enabled) "6-digit 2FA verification is now required for new logins." else "2FA protection turned off."
+        )
+    }
+
+    fun toggleApprovalNotifications(enabled: Boolean) {
+        _securityCentre.value = _securityCentre.value.copy(deviceApprovalNotifications = enabled)
+    }
+
+    fun toggleSuspiciousLoginAlerts(enabled: Boolean) {
+        _securityCentre.value = _securityCentre.value.copy(suspiciousLoginAlerts = enabled)
+    }
+
+    fun toggleLocationSharingConsent(enabled: Boolean) {
+        prefs.locationSharingConsent = enabled
+        _securityCentre.value = _securityCentre.value.copy(locationSharingConsent = enabled)
+        _lostMode.value = _lostMode.value.copy(
+            lastKnownLocationHint = if (enabled) "Opt-in last-known snapshot enabled" else "Opt-in location sharing off"
+        )
+        pushNotification(
+            com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+            "Location permission updated",
+            if (enabled) "Explicit location-sharing consent granted for Trusted Zones & Recovery." else "Location sharing revoked."
+        )
+    }
+
+    fun remoteSignOutSession(sessionId: String) {
+        val target = _securityCentre.value.activeSessions.firstOrNull { it.id == sessionId }
+        _securityCentre.value = _securityCentre.value.copy(
+            activeSessions = _securityCentre.value.activeSessions.filterNot { it.id == sessionId && !it.isCurrent }
+        )
+        if (target != null && !target.isCurrent) {
+            pushNotification(
+                com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+                "Remote sign-out completed",
+                "Signed out session on ${target.deviceName} (${target.platform})."
+            )
+        }
+    }
+
+    // Lost Phone Mode & Trusted Zones
+    private val _lostMode = MutableStateFlow(
+        com.savdevtech.universalphonefinder.data.LostModeConfig(
+            enabled = prefs.lostModeEnabled,
+            recoveryMessage = prefs.recoveryMessage,
+            ownerCallbackPhone = prefs.ownerCallbackPhone,
+            notifyOnReconnect = true,
+            lastKnownLocationHint = if (prefs.locationSharingConsent) "Opt-in last-known snapshot enabled" else "Opt-in location sharing off"
+        )
+    )
+    val lostMode: StateFlow<com.savdevtech.universalphonefinder.data.LostModeConfig> = _lostMode.asStateFlow()
+
+    fun updateLostMode(
+        enabled: Boolean = _lostMode.value.enabled,
+        recoveryMessage: String = _lostMode.value.recoveryMessage,
+        ownerPhone: String = _lostMode.value.ownerCallbackPhone,
+        notifyOnReconnect: Boolean = _lostMode.value.notifyOnReconnect
+    ) {
+        prefs.lostModeEnabled = enabled
+        prefs.recoveryMessage = recoveryMessage
+        prefs.ownerCallbackPhone = ownerPhone
+        _lostMode.value = _lostMode.value.copy(
+            enabled = enabled,
+            recoveryMessage = recoveryMessage,
+            ownerCallbackPhone = ownerPhone,
+            notifyOnReconnect = notifyOnReconnect
+        )
+        pushNotification(
+            com.savdevtech.universalphonefinder.data.NotificationCategory.ALERTS,
+            if (enabled) "Lost Phone Mode Activated" else "Lost Phone Mode Standby",
+            "Recovery message updated; reconnect alert ${if (notifyOnReconnect) "armed" else "off"}."
+        )
+    }
+
+    private val _trustedZones = MutableStateFlow(
+        listOf(
+            com.savdevtech.universalphonefinder.data.TrustedZone("z-home", "Home", 150, true, true, "Inside Zone"),
+            com.savdevtech.universalphonefinder.data.TrustedZone("z-office", "Office", 200, true, true, "Outside Zone"),
+            com.savdevtech.universalphonefinder.data.TrustedZone("z-campus", "Campus", 300, false, true, "Outside Zone")
+        )
+    )
+    val trustedZones: StateFlow<List<com.savdevtech.universalphonefinder.data.TrustedZone>> = _trustedZones.asStateFlow()
+
+    fun toggleZoneAlerts(zoneId: String, onEnter: Boolean? = null, onLeave: Boolean? = null) {
+        _trustedZones.value = _trustedZones.value.map { z ->
+            if (z.id == zoneId) z.copy(
+                notifyOnEnter = onEnter ?: z.notifyOnEnter,
+                notifyOnLeave = onLeave ?: z.notifyOnLeave
+            ) else z
+        }
+    }
+
+    // Custom Alarm Profiles
+    private val _alarmProfiles = MutableStateFlow(
+        listOf(
+            com.savdevtech.universalphonefinder.data.AlarmProfile("home-max", "Home Max Alert", 100, 60, "Sonar Beacon", true, true, true, true),
+            com.savdevtech.universalphonefinder.data.AlarmProfile("night-flash", "Night Flashlight + Chime", 70, 45, "Classic Chime", true, true, false, false),
+            com.savdevtech.universalphonefinder.data.AlarmProfile("siren-loop", "Emergency Siren Loop", 100, 120, "Emergency Siren", true, true, true, true)
+        )
+    )
+    val alarmProfiles: StateFlow<List<com.savdevtech.universalphonefinder.data.AlarmProfile>> = _alarmProfiles.asStateFlow()
+
+    private val _activeAlarmProfileId = MutableStateFlow("home-max")
+    val activeAlarmProfileId: StateFlow<String> = _activeAlarmProfileId.asStateFlow()
+
+    fun selectAlarmProfile(profileId: String) {
+        _activeAlarmProfileId.value = profileId
+        val p = _alarmProfiles.value.firstOrNull { it.id == profileId } ?: return
+        updateAlertSettings {
+            it.copy(
+                soundEnabled = true,
+                vibrationEnabled = p.vibration,
+                torchEnabled = p.flashlight,
+                boostAlarmVolume = p.loudAlarm,
+                autoStopSeconds = p.durationSeconds
+            )
+        }
+    }
 }

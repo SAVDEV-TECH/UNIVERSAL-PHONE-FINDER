@@ -131,6 +131,35 @@ class PreferencesRepository(context: Context) {
         get() = prefs.getString(KEY_FCM_TOKEN, null)
         set(value) = prefs.edit().putString(KEY_FCM_TOKEN, value).apply()
 
+    var displayName: String
+        get() = prefs.getString(KEY_DISPLAY_NAME, "Lematinho") ?: "Lematinho"
+        set(value) = prefs.edit().putString(KEY_DISPLAY_NAME, value.ifBlank { "Lematinho" }).apply()
+
+    var customAvatarPath: String?
+        get() = prefs.getString(KEY_CUSTOM_AVATAR_PATH, null)
+        set(value) = prefs.edit().putString(KEY_CUSTOM_AVATAR_PATH, value).apply()
+
+    var twoFactorEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TWO_FACTOR, false)
+        set(value) = prefs.edit().putBoolean(KEY_TWO_FACTOR, value).apply()
+
+    var locationSharingConsent: Boolean
+        get() = prefs.getBoolean(KEY_LOC_CONSENT, false)
+        set(value) = prefs.edit().putBoolean(KEY_LOC_CONSENT, value).apply()
+
+    var lostModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LOST_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_LOST_MODE, value).apply()
+
+    var recoveryMessage: String
+        get() = prefs.getString(KEY_RECOVERY_MSG, "This phone is lost. Please help give it back.")
+            ?: "This phone is lost. Please help give it back."
+        set(value) = prefs.edit().putString(KEY_RECOVERY_MSG, value).apply()
+
+    var ownerCallbackPhone: String
+        get() = prefs.getString(KEY_OWNER_PHONE, "+234 800 000 0000") ?: "+234 800 000 0000"
+        set(value) = prefs.edit().putString(KEY_OWNER_PHONE, value).apply()
+
     fun wipeAllLocalData() {
         prefs.edit().clear().apply()
     }
@@ -159,5 +188,12 @@ class PreferencesRepository(context: Context) {
         private const val KEY_DEVICE_SECRET = "device_secret"
         private const val KEY_FCM_TOKEN = "fcm_push_token"
         private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_DISPLAY_NAME = "profile_display_name"
+        private const val KEY_CUSTOM_AVATAR_PATH = "profile_custom_avatar_path"
+        private const val KEY_TWO_FACTOR = "security_2fa_enabled"
+        private const val KEY_LOC_CONSENT = "privacy_loc_consent"
+        private const val KEY_LOST_MODE = "recovery_lost_mode"
+        private const val KEY_RECOVERY_MSG = "recovery_msg"
+        private const val KEY_OWNER_PHONE = "recovery_owner_phone"
     }
 }

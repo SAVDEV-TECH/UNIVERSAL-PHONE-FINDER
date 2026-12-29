@@ -1,53 +1,59 @@
 package com.savdevtech.universalphonefinder.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Color
 
-val FinderNavy = Color(0xFF0F2942)
-val FinderTeal = Color(0xFF00796B)
-val FinderEmerald = Color(0xFF1B8A5A)
-val FinderAlertRed = Color(0xFFC62828)
-val FinderAmber = Color(0xFFD97706)
+val FinderNavy = Color(0xFF0F1318)
+val FinderSurfaceDark = Color(0xFF141921)
+val FinderSurfaceAltDark = Color(0xFF19202A)
+val FinderCyan = Color(0xFF22D3EE)
+val FinderPurple = Color(0xFF8B5CF6)
+val FinderViolet = Color(0xFFC084FC)
+val FinderTeal = Color(0xFF0891B2)
+val FinderEmerald = Color(0xFF34D399)
+val FinderAlertRed = Color(0xFFF43F5E)
+val FinderAmber = Color(0xFFFBBF24)
+val FinderSky = Color(0xFF38BDF8)
 
 private val LightColors = lightColorScheme(
-    primary = FinderNavy,
+    primary = Color(0xFF0891B2),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD5E6F6),
-    onPrimaryContainer = Color(0xFF091B2D),
-    secondary = FinderTeal,
+    primaryContainer = Color(0xFFD6F4FA),
+    onPrimaryContainer = Color(0xFF042630),
+    secondary = Color(0xFF7C3AED),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFC8EDE7),
-    onSecondaryContainer = Color(0xFF002520),
-    error = FinderAlertRed,
+    secondaryContainer = Color(0xFFEDE9FE),
+    onSecondaryContainer = Color(0xFF2E1065),
+    error = Color(0xFFE11D48),
     onError = Color.White,
-    background = Color(0xFFF6F8FA),
+    background = Color(0xFFF1F5F9),
     surface = Color.White,
-    onSurface = Color(0xFF101828),
-    surfaceVariant = Color(0xFFE7EEF4),
-    onSurfaceVariant = Color(0xFF344054)
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF475569)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8CC5FF),
-    onPrimary = Color(0xFF05213B),
-    primaryContainer = Color(0xFF15385A),
-    onPrimaryContainer = Color(0xFFD5E6F6),
-    secondary = Color(0xFF66D9C7),
-    onSecondary = Color(0xFF003730),
-    secondaryContainer = Color(0xFF004F45),
-    onSecondaryContainer = Color(0xFFC8EDE7),
-    error = Color(0xFFFF8A80),
-    onError = Color(0xFF560000),
-    background = Color(0xFF0D141C),
-    surface = Color(0xFF131D27),
-    onSurface = Color(0xFFF2F4F7),
-    surfaceVariant = Color(0xFF1F2D3B),
-    onSurfaceVariant = Color(0xFFCBD5E1)
+    primary = FinderCyan,
+    onPrimary = Color(0xFF06161D),
+    primaryContainer = Color(0xFF112A36),
+    onPrimaryContainer = Color(0xFFCCF6FD),
+    secondary = FinderPurple,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF261C47),
+    onSecondaryContainer = Color(0xFFE9D5FF),
+    error = FinderAlertRed,
+    onError = Color.White,
+    background = FinderNavy,
+    surface = FinderSurfaceDark,
+    onSurface = Color(0xFFF3F6FA),
+    surfaceVariant = FinderSurfaceAltDark,
+    onSurfaceVariant = Color(0xFF94A3B8)
 )
 
 @Composable
