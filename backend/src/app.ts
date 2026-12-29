@@ -1,4 +1,7 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import helmet from 'helmet';
 import type { AppConfig } from './config.js';
@@ -14,6 +17,8 @@ import { createDevicesRouter } from './routes/devices.js';
 import { createDeviceLinksRouter } from './routes/deviceLinks.js';
 import { createFindCommandsRouter } from './routes/findCommands.js';
 import { createPrivacyRouter } from './routes/privacy.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface CreateAppOptions {
   config: AppConfig;
@@ -42,7 +47,12 @@ export function createApp(options: CreateAppOptions) {
   });
   app.use(corsMiddleware);
   app.options('*', corsMiddleware);
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(express.json({ limit: '256kb' }));
 
   app.get('/health', (_req, res) => {
@@ -60,6 +70,16 @@ export function createApp(options: CreateAppOptions) {
   app.use('/v1/device-links', requireAuth, createDeviceLinksRouter(config, repo, now));
   app.use('/v1/find-commands', requireAuth, createFindCommandsRouter(config, repo, pushProvider, limiter, now));
   app.use('/v1', requireAuth, createPrivacyRouter(repo, now));
+
+  // Serve bundled Web Companion Dashboard when public/index.html is packaged alongside dist/
+  const publicDir = path.resolve(__dirname, '..', 'public');
+  if (fs.existsSync(path.join(publicDir, 'index.html'))) {
+    app.use(express.static(publicDir, { extensions: ['html'] }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/v1/') || req.path === '/health') return next();
+      res.sendFile(path.join(publicDir, 'index.html'));
+    });
+  }
 
   app.use(errorHandler);
 

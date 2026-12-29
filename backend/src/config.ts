@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export interface AppConfig {
   port: number;
   nodeEnv: string;
@@ -26,14 +28,27 @@ function intEnv(name: string, fallback: number): number {
 
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
+  const databaseUrl = overrides.databaseUrl ?? process.env.DATABASE_URL;
+  const rawJwt = overrides.jwtSecret ?? process.env.JWT_SECRET;
+  const rawHmac = overrides.deviceHmacSecret ?? process.env.DEVICE_HMAC_SECRET;
+
   const jwtSecret =
-    overrides.jwtSecret ??
-    process.env.JWT_SECRET ??
-    (nodeEnv === 'production' ? '' : 'dev-only-jwt-secret-replace-before-production-deployment');
+    rawJwt !== undefined
+      ? rawJwt
+      : nodeEnv === 'production' && !databaseUrl
+        ? crypto.randomBytes(32).toString('hex')
+        : nodeEnv === 'production'
+          ? ''
+          : 'dev-only-jwt-secret-replace-before-production-deployment';
+
   const deviceHmacSecret =
-    overrides.deviceHmacSecret ??
-    process.env.DEVICE_HMAC_SECRET ??
-    (nodeEnv === 'production' ? '' : 'dev-only-hmac-secret-replace-before-production-deployment');
+    rawHmac !== undefined
+      ? rawHmac
+      : nodeEnv === 'production' && !databaseUrl
+        ? crypto.randomBytes(32).toString('hex')
+        : nodeEnv === 'production'
+          ? ''
+          : 'dev-only-hmac-secret-replace-before-production-deployment';
 
   if (nodeEnv === 'production' && (jwtSecret.length < 32 || deviceHmacSecret.length < 32)) {
     throw new Error('JWT_SECRET and DEVICE_HMAC_SECRET must be at least 32 characters in production');

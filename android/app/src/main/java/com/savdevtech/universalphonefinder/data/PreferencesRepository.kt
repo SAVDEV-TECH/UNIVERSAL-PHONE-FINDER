@@ -14,7 +14,7 @@ enum class AppThemeMode(val label: String) {
 }
 
 data class CompanionSession(
-    val apiBaseUrl: String = "http://10.0.2.2:3000",
+    val apiBaseUrl: String = "https://phone-finder-291252022039.europe-west2.run.app",
     val accountEmail: String = "",
     val accessToken: String = "",
     val refreshToken: String = "",
@@ -100,7 +100,8 @@ class PreferencesRepository(context: Context) {
 
     fun getCompanionSession(): CompanionSession {
         return CompanionSession(
-            apiBaseUrl = prefs.getString(KEY_API_URL, "http://10.0.2.2:3000") ?: "http://10.0.2.2:3000",
+            apiBaseUrl = prefs.getString(KEY_API_URL, "https://phone-finder-291252022039.europe-west2.run.app")
+                ?: "https://phone-finder-291252022039.europe-west2.run.app",
             accountEmail = prefs.getString(KEY_ACCOUNT_EMAIL, "") ?: "",
             accessToken = prefs.getString(KEY_ACCESS_TOKEN, "") ?: "",
             refreshToken = prefs.getString(KEY_REFRESH_TOKEN, "") ?: "",
