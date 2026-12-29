@@ -152,7 +152,7 @@ export const CompanionApi = {
         push_token_ref: opts?.push_token_ref ?? `web-live-${Math.random().toString(36).slice(2)}`,
         battery_percent: opts?.battery_percent ?? null,
         network_status: opts?.network_status ?? (navigator.onLine ? 'Online' : 'Offline'),
-        app_install_status: opts?.app_install_status ?? 'Chrome PWA v3.0',
+        app_install_status: opts?.app_install_status ?? 'Chrome PWA v4.0',
         permissions_ready: true,
       },
     }),

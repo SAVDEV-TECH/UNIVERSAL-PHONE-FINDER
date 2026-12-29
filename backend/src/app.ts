@@ -61,7 +61,7 @@ export function createApp(options: CreateAppOptions) {
     res.status(200).json({
       status: 'ok',
       service: 'universal-phone-tracker-api',
-      version: '3.0.0',
+      version: '4.0.0',
       storage: storageMode,
       privacy_mode: 'no-ambient-audio-storage',
     });

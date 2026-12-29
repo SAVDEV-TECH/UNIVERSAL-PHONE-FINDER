@@ -1,6 +1,6 @@
 {
   "name": "universal-phone-finder-web",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Universal Phone Finder — Companion Web Dashboard for paired devices and remote Find commands",
   "private": true,
   "type": "module",

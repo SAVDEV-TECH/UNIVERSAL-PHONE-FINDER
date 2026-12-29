@@ -445,7 +445,7 @@ function getDeviceTelemetry(d: PublicDevice) {
   const battery = typeof d.battery_percent === 'number' ? d.battery_percent : null;
   const network = d.network_status ?? (online ? 'Online' : 'Offline');
   const model = d.device_model ?? `${d.platform.toUpperCase()} (${d.os_version || 'OS'})`;
-  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v3.0');
+  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v4.0');
   const permissionsReady = d.permissions_ready ?? online;
   return { isSelf, online, battery, network, model, appStatus, permissionsReady };
 }
@@ -472,7 +472,7 @@ async function ensureCurrentDeviceRegistered() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v3.0' : 'Chrome Web v3.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v4.0' : 'Chrome Web v4.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     }).catch(() => undefined);
@@ -490,7 +490,7 @@ async function ensureCurrentDeviceRegistered() {
       platform: info.platform,
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v3.0' : 'Chrome Web v3.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v4.0' : 'Chrome Web v4.0',
     },
   );
   state.session.companionDeviceId = res.device.id;
@@ -629,7 +629,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v3.0</span>
+      <span class="brand-ver">v4.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -2284,11 +2284,7 @@ function attachHandlers() {
   document.querySelectorAll<HTMLButtonElement>('.btn-dsp-sim').forEach((btn) => {
     btn.addEventListener('click', () => {
       const sim = btn.dataset.sim;
-      if (!state.dsp.findModeActive) {
-        setBanner('warn', 'Start Find Mode first to test local acoustic triggers.');
-        render();
-        return;
-      }
+      const prof = activeAlarmProfile();
       state.dsp.detections++;
       const labels: Record<string, string> = {
         doubleClap: 'Double Clap',
@@ -2298,20 +2294,73 @@ function attachHandlers() {
         custom: `Custom Pattern (${state.dsp.customPatternName})`,
       };
       const label = labels[sim ?? 'doubleClap'] ?? 'Double Clap';
-      state.dsp.lastStatus = `${label} matched 100% locally (94% confidence, 38 ms, noise rejection ${state.dsp.noiseRejectionEnabled ? 'ON' : 'OFF'})`;
+      alarmPlayer.start({
+        soundName: prof.sound,
+        volumePct: prof.volume,
+        repeating: false,
+        vibrate: prof.vibration,
+        durationSeconds: 6,
+        onAutoStop: () => {
+          if (state.incomingRingAlert?.commandId === 'local-test') {
+            state.incomingRingAlert = null;
+            render();
+          }
+        },
+      });
+      state.incomingRingAlert = { commandId: 'local-test', sound: prof.sound, from: `Local Test (${label})` };
+      state.dsp.lastStatus = `${label} test alarm sounded locally (${prof.sound}, ${prof.volume}% vol)`;
       setBanner('ok', state.dsp.lastStatus);
       render();
     });
   });
 
-  document.getElementById('btn-dsp-toggle')?.addEventListener('click', () => {
-    state.dsp.findModeActive = !state.dsp.findModeActive;
-    state.dsp.lastStatus = state.dsp.findModeActive ? 'Listening locally (0 audio stored)' : 'Find Mode stopped';
-    render();
+  document.getElementById('btn-dsp-toggle')?.addEventListener('click', async () => {
+    if (state.dsp.findModeActive) {
+      micDetector.stop();
+      state.dsp.findModeActive = false;
+      state.dsp.lastStatus = 'Find Mode stopped (microphone released)';
+      setBanner('ok', 'Local microphone Find Mode stopped.');
+      render();
+      return;
+    }
+    try {
+      await micDetector.start({
+        sensitivityPercent: state.dsp.sensitivityPercent,
+        onLevel: (_rms, floor) => {
+          state.dsp.noiseFloorRms = Number(floor.toFixed(4));
+        },
+        onClapDetected: (pattern) => {
+          const prof = activeAlarmProfile();
+          state.dsp.detections++;
+          state.dsp.lastStatus = `${pattern} detected 100% locally! Sounding ${prof.sound}.`;
+          alarmPlayer.start({
+            soundName: prof.sound,
+            volumePct: prof.volume,
+            repeating: prof.repeatedAlerts,
+            vibrate: prof.vibration,
+            durationSeconds: prof.durationSeconds,
+            onAutoStop: () => {
+              state.incomingRingAlert = null;
+              render();
+            },
+          });
+          state.incomingRingAlert = { commandId: 'local-clap', sound: prof.sound, from: pattern };
+          setBanner('ok', state.dsp.lastStatus);
+          render();
+        },
+      });
+      state.dsp.findModeActive = true;
+      state.dsp.lastStatus = 'LIVE Mic Listening locally for Double Clap (0 audio recorded or uploaded)';
+      setBanner('ok', 'Real microphone Find Mode active! Clap twice to sound the alarm.');
+      render();
+    } catch (err) {
+      state.dsp.findModeActive = false;
+      setBanner('error', err instanceof Error ? err.message : 'Microphone permission denied');
+      render();
+    }
   });
   document.getElementById('btn-dsp-calibrate')?.addEventListener('click', () => {
-    state.dsp.noiseFloorRms = Number((0.011 + Math.random() * 0.005).toFixed(4));
-    state.dsp.lastStatus = `Calibrated background noise floor (${state.dsp.noiseFloorRms} RMS)`;
+    state.dsp.lastStatus = `Noise floor tracking live (${state.dsp.noiseFloorRms} RMS) — turn on Find Mode to sample your room`;
     setBanner('ok', state.dsp.lastStatus);
     render();
   });
@@ -2713,3 +2762,120 @@ if (!state.avatarDataUrl) {
 if (state.session.accessToken) {
   void refreshAll();
 }
+
+// v4.0 Real-Time Cross-Device Ring Listener (3s) & Live Hardware Heartbeat (25s)
+const handledIncomingCommands = new Set<string>();
+let livePollBusy = false;
+
+async function pollLiveIncomingCommands() {
+  if (livePollBusy || !state.session.accessToken || !state.session.companionDeviceId) return;
+  livePollBusy = true;
+  try {
+    const { apiBaseUrl, accessToken, companionDeviceId, deviceSecret } = state.session;
+    const { commands } = await CompanionApi.listFindCommands(apiBaseUrl, accessToken);
+    state.commands = commands;
+    const nowMs = Date.now();
+
+    // 1. If we are currently ringing for a remote command, check if owner stopped it remotely
+    if (
+      state.incomingRingAlert &&
+      state.incomingRingAlert.commandId !== 'local-test' &&
+      state.incomingRingAlert.commandId !== 'local-clap'
+    ) {
+      const current = commands.find((c) => c.id === state.incomingRingAlert?.commandId);
+      if (!current || current.status === 'cancelled' || current.status === 'expired' || Date.parse(current.expires_at) <= nowMs) {
+        alarmPlayer.stop();
+        state.incomingRingAlert = null;
+        setBanner('ok', 'Remote alarm stopped.');
+        render();
+      }
+    }
+
+    // 2. Check for a fresh active Find command targeting THIS device
+    const incoming = commands.find(
+      (c) =>
+        c.target_device_id === companionDeviceId &&
+        (c.status === 'delivered' || c.status === 'pending') &&
+        Date.parse(c.expires_at) > nowMs &&
+        !handledIncomingCommands.has(c.id),
+    );
+
+    if (incoming) {
+      handledIncomingCommands.add(incoming.id);
+      const opts = incoming.alarm_options;
+      const soundName = opts?.alarm_sound ?? 'Emergency Siren';
+      const volumePct = opts?.volume ?? 100;
+      const repeating = opts?.repeating ?? true;
+      const vibrate = opts?.vibrate ?? true;
+      const durationSeconds = opts?.duration_seconds ?? 60;
+      const senderName = deviceLabelById(incoming.sender_device_id);
+
+      alarmPlayer.start({
+        commandId: incoming.id,
+        soundName,
+        volumePct,
+        repeating,
+        vibrate,
+        durationSeconds,
+        onAutoStop: () => {
+          if (state.incomingRingAlert?.commandId === incoming.id) {
+            state.incomingRingAlert = null;
+            render();
+          }
+        },
+      });
+
+      state.incomingRingAlert = { commandId: incoming.id, sound: soundName, from: senderName };
+      setBanner('error', `INCOMING REMOTE RING (${soundName}) from ${senderName}!`);
+      render();
+
+      if (deviceSecret) {
+        void CompanionApi.ackFindCommand(apiBaseUrl, accessToken, incoming.id, {
+          target_device_id: companionDeviceId,
+          device_secret: deviceSecret,
+          alert_started: true,
+        }).catch(() => undefined);
+      }
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('Universal Phone Tracker — Ringing!', {
+            body: `Remote Find alarm (${soundName}) triggered by ${senderName}`,
+            icon: '/icon-192.png',
+          });
+        } catch {
+          // Ignore notification failure
+        }
+      }
+    }
+  } catch {
+    // Transient network drop; retry next cycle
+  } finally {
+    livePollBusy = false;
+  }
+}
+
+async function sendLiveHeartbeat() {
+  if (!state.session.accessToken || !state.session.companionDeviceId) return;
+  try {
+    const info = await detectRealDeviceInfo();
+    await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+      battery_percent: info.batteryPercent,
+      network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
+      app_install_status: info.isStandalonePwa ? 'Chrome App v4.0' : 'Chrome Web v4.0',
+      push_token_ref: `web-live-${state.session.companionDeviceId}`,
+      heartbeat: true,
+    });
+  } catch {
+    // Ignore transient heartbeat failure
+  }
+}
+
+window.setInterval(() => {
+  void pollLiveIncomingCommands();
+}, 3000);
+
+window.setInterval(() => {
+  void sendLiveHeartbeat();
+}, 25000);
+

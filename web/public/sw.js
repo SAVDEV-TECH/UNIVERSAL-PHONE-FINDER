@@ -1,4 +1,4 @@
-const CACHE_NAME = 'upt-pwa-v3';
+const CACHE_NAME = 'upt-pwa-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const SHELL_ASSETS = [
   '/app.js',
   '/api.js',
   '/qr.js',
+  '/deviceRuntime.js',
   '/defaultAvatar.js',
   '/manifest.webmanifest',
   '/icon-192.png',
