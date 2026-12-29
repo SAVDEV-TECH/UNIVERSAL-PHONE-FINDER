@@ -26,6 +26,8 @@ interface StoredSession {
 
 const STORAGE_KEY = 'upf_web_companion_session_v1';
 const THEME_STORAGE_KEY = 'upf_web_theme_v2';
+const AVATAR_STORAGE_KEY = 'upf_web_avatar_v1';
+const PROFILE_NAME = 'Lematinho';
 
 interface DspLocalState {
   findModeActive: boolean;
@@ -44,6 +46,7 @@ interface DspLocalState {
 interface AppState {
   session: StoredSession;
   theme: ThemeMode;
+  avatarDataUrl: string | null;
   activeTab: Tab;
   devices: PublicDevice[];
   links: TrustedDeviceLink[];
@@ -62,6 +65,14 @@ interface AppState {
 function loadTheme(): ThemeMode {
   const raw = localStorage.getItem(THEME_STORAGE_KEY);
   return raw === 'light' || raw === 'dark' ? raw : 'dark';
+}
+
+function loadAvatar(): string | null {
+  try {
+    return localStorage.getItem(AVATAR_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 function applyTheme(mode: ThemeMode) {
@@ -119,6 +130,7 @@ function fmtTime(iso: string): string {
 const state: AppState = {
   session: loadSession(),
   theme: loadTheme(),
+  avatarDataUrl: loadAvatar(),
   activeTab: 'dashboard',
   devices: [],
   links: [],
@@ -881,7 +893,7 @@ function renderSecurityTab(): string {
 
 function renderDashboardShell(): string {
   const navItems: Array<{ id: Tab; label: string }> = [
-    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'dashboard', label: 'Home' },
     { id: 'dsp', label: 'Android Find Mode & DSP' },
     { id: 'devices', label: 'My Device' },
     { id: 'pair', label: 'Pair Trusted Device' },
@@ -889,9 +901,10 @@ function renderDashboardShell(): string {
     { id: 'security', label: 'Security' },
   ];
 
-  const activeTitle = navItems.find((n) => n.id === state.activeTab)?.label ?? 'Dashboard';
-  const initials = (state.session.email || 'UP').slice(0, 2).toUpperCase();
-  const displayUser = state.session.email ? state.session.email.split('@')[0] : 'Owner';
+  const activeTitle = navItems.find((n) => n.id === state.activeTab)?.label ?? 'Home';
+  const avatarInner = state.avatarDataUrl
+    ? `<img src="${escapeHtml(state.avatarDataUrl)}" alt="${PROFILE_NAME} profile picture" />`
+    : 'LM';
 
   const bodyHtml =
     state.activeTab === 'dashboard'
@@ -950,8 +963,9 @@ function renderDashboardShell(): string {
               <span class="notif-dot"></span>
             </button>
             <div class="user-chip">
-              <span>${escapeHtml(displayUser)}</span>
-              <span class="avatar">${escapeHtml(initials)}</span>
+              <span>${PROFILE_NAME}</span>
+              <button type="button" class="avatar-btn" id="btn-pick-avatar" title="Choose profile picture from File Manager">${avatarInner}</button>
+              <input id="avatar-file-input" type="file" accept="image/*" style="display:none;" />
             </div>
           </div>
         </header>
@@ -964,6 +978,29 @@ function renderDashboardShell(): string {
 }
 
 function attachHandlers() {
+  document.getElementById('btn-pick-avatar')?.addEventListener('click', () => {
+    (document.getElementById('avatar-file-input') as HTMLInputElement | null)?.click();
+  });
+
+  document.getElementById('avatar-file-input')?.addEventListener('change', (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        state.avatarDataUrl = reader.result;
+        try {
+          localStorage.setItem(AVATAR_STORAGE_KEY, reader.result);
+        } catch {
+          // Ignore quota limits for very large images
+        }
+        setBanner('ok', 'Profile picture updated for Lematinho.');
+        render();
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+
   document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     applyTheme(state.theme);
