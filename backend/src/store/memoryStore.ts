@@ -126,7 +126,7 @@ export class MemoryRepository implements Repository {
       device_secret_hash: input.deviceSecretHash,
       battery_percent: input.batteryPercent ?? null,
       network_status: input.networkStatus ?? (input.pushTokenRef ? 'Wi-Fi' : 'Offline'),
-      app_install_status: input.appInstallStatus ?? (input.platform === 'web' ? 'Web Companion' : 'Installed v1.2'),
+      app_install_status: input.appInstallStatus ?? (input.platform === 'web' ? 'Web Companion' : 'Installed v2.0'),
       permissions_ready: input.permissionsReady ?? Boolean(input.pushTokenRef),
       location_sharing_enabled: false,
       last_known_location: null,

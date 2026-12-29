@@ -120,6 +120,11 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.fillMaxWidth()) {
                     Text("Replay 10-Step Setup Guide")
                 }
+                Text(
+                    "Universal Phone Tracker v2.0.0 (Build 3)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

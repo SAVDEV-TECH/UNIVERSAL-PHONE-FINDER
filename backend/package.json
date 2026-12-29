@@ -1,6 +1,6 @@
 {
   "name": "universal-phone-finder-backend",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Universal Phone Finder — Companion Device & Remote Find Backend API",
   "private": true,
   "type": "module",

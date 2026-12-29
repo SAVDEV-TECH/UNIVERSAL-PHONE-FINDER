@@ -418,7 +418,7 @@ function getDeviceTelemetry(d: PublicDevice) {
   const battery = d.battery_percent ?? (d.platform === 'web' ? 100 : online ? 78 : 19);
   const network = d.network_status ?? (online ? 'Wi-Fi' : 'Offline');
   const model = d.device_model ?? `${d.platform.toUpperCase()} (${d.os_version || 'OS'})`;
-  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v1.2');
+  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v2.0');
   const permissionsReady = d.permissions_ready ?? online;
   return { isSelf, online, battery, network, model, appStatus, permissionsReady };
 }
@@ -526,7 +526,10 @@ const BRAND_SVG = `
 const BRAND_LOCKUP = `
   ${BRAND_SVG}
   <span class="brand-stack">
-    <span class="brand-super">Universal</span>
+    <span class="brand-top">
+      <span class="brand-super">Universal</span>
+      <span class="brand-ver">v2.0</span>
+    </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
 `;

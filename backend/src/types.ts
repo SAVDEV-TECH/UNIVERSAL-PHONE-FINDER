@@ -152,7 +152,7 @@ export function toPublicDevice(d: Device): PublicDevice {
     has_push_token: Boolean(d.push_token_ref),
     battery_percent: d.battery_percent ?? null,
     network_status: d.network_status ?? (d.push_token_ref ? 'Wi-Fi' : 'Offline'),
-    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v1.2'),
+    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v2.0'),
     permissions_ready: d.permissions_ready ?? Boolean(d.push_token_ref),
     location_sharing_enabled: d.location_sharing_enabled ?? false,
     last_known_location: d.location_sharing_enabled ? (d.last_known_location ?? null) : null,

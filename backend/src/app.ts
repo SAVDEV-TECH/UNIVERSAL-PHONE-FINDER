@@ -58,7 +58,8 @@ export function createApp(options: CreateAppOptions) {
   app.get('/health', (_req, res) => {
     res.status(200).json({
       status: 'ok',
-      service: 'universal-phone-finder-api',
+      service: 'universal-phone-tracker-api',
+      version: '2.0.0',
       privacy_mode: 'no-ambient-audio-storage',
     });
   });

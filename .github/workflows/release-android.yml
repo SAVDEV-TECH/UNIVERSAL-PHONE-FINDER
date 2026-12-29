@@ -7,16 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.0.0)'
+        description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v2.0.0'
 
 permissions:
   contents: write
 
 jobs:
   release-apk:
-    name: Build & Publish Phone Finder Android APK
+    name: Build & Publish Universal Phone Tracker Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,16 +39,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          APK_OUT="PhoneFinder-${TAG_NAME}-android.apk"
+          APK_OUT="UniversalPhoneTracker-${TAG_NAME}-android.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_OUT}"
           SHA=$(sha256sum "${APK_OUT}" | awk '{print $1}')
 
           NOTES=$(cat <<EOF
-          ## Phone Finder ${TAG_NAME} (Android)
+          ## Universal Phone Tracker ${TAG_NAME} (Android)
 
           Installable Android APK (Android 8.0 / API 26+, verified on 14/14 JUnit tests).
 
-          ### Included Modules
+          ### What's New in ${TAG_NAME}
+          - **Universal Phone Tracker v2.0 Rebrand & Redesigned Brand Emblem** across Android & Web Companion
           - **10-Step Professional Guided Onboarding** (Account, 2FA, Device Registration, Permissions, Local Alarm Test & QR Pairing)
           - **Home Dashboard** with Lematinho's permanent profile picture, live Device Health %, and Find Mode quick controls
           - **Local On-Device Sound Detection (Zero Audio Stored)**: Double Clap, Triple Clap, Whistle (P1), Finger Snap (P1)
@@ -65,7 +66,7 @@ jobs:
           1. Tap **\`${APK_OUT}\`** under **Assets** below to download it.
           2. Open the downloaded file from your Downloads / File Manager.
           3. If prompted, allow **Install unknown apps** for your browser or File Manager, then tap **Install**.
-          4. Open **Phone Finder** and follow the 10-step guided setup.
+          4. Open **Universal Phone Tracker** and follow the 10-step guided setup.
 
           **SHA-256**: \`${SHA}\`
           EOF
@@ -73,9 +74,9 @@ jobs:
 
           if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
             gh release upload "${TAG_NAME}" "${APK_OUT}" --clobber
-            gh release edit "${TAG_NAME}" --title "Phone Finder ${TAG_NAME} — Android App" --notes "${NOTES}"
+            gh release edit "${TAG_NAME}" --title "Universal Phone Tracker ${TAG_NAME} — Android App" --notes "${NOTES}"
           else
             gh release create "${TAG_NAME}" "${APK_OUT}" \
-              --title "Phone Finder ${TAG_NAME} — Android App" \
+              --title "Universal Phone Tracker ${TAG_NAME} — Android App" \
               --notes "${NOTES}"
           fi
