@@ -14,6 +14,7 @@ import {
   startCameraQrScan,
   type ActiveQrScanner,
 } from './qr.js';
+import { DEFAULT_LEMATINHO_AVATAR } from './defaultAvatar.js';
 
 type Tab = 'home' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
 type ThemeMode = 'dark' | 'light';
@@ -149,7 +150,7 @@ function loadAvatar(): string | null {
   } catch {
     // Ignore storage restriction
   }
-  return null;
+  return DEFAULT_LEMATINHO_AVATAR;
 }
 
 function openAvatarDb(): Promise<IDBDatabase | null> {
@@ -1692,9 +1693,8 @@ function renderDashboardShell(): string {
   ];
 
   const activeNav = navItems.find((n) => n.id === state.activeTab) ?? navItems[0];
-  const avatarInner = state.avatarDataUrl
-    ? `<img src="${escapeHtml(state.avatarDataUrl)}" alt="${PROFILE_NAME} profile picture" />`
-    : 'LM';
+  const avatarSrc = state.avatarDataUrl || DEFAULT_LEMATINHO_AVATAR;
+  const avatarInner = `<img src="${escapeHtml(avatarSrc)}" alt="${PROFILE_NAME} profile picture" />`;
 
   const detailDev = state.detailDeviceId ? state.devices.find((d) => d.id === state.detailDeviceId) : null;
   const bodyHtml = detailDev
