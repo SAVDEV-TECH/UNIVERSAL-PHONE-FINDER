@@ -115,6 +115,9 @@ interface AppState {
   deviceSearch: string;
   statusFilter: string;
   platformFilter: string;
+  detailDeviceId: string | null;
+  pairWizardStep: 1 | 2 | 3;
+  selectedWifi: string;
   dsp: DspLocalState;
 }
 
@@ -262,6 +265,9 @@ const state: AppState = {
   deviceSearch: '',
   statusFilter: 'all',
   platformFilter: 'all',
+  detailDeviceId: null,
+  pairWizardStep: 2,
+  selectedWifi: 'Home Wifi',
   dsp: {
     findModeActive: true,
     doubleClapEnabled: true,
@@ -681,9 +687,234 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
   `;
 }
 
+function renderHomeGreetingAndConnections(): string {
+  const today = new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  const onlineCount = state.devices.filter((d) => getDeviceTelemetry(d).online).length;
+  const healthPct = state.devices.length > 0 ? Math.round((onlineCount / state.devices.length) * 100) : 100;
+  const quickTarget = state.devices.find((d) => d.id !== state.session.companionDeviceId) ?? state.devices[0];
+
+  const tiles = state.devices
+    .slice(0, 6)
+    .map((d) => {
+      const t = getDeviceTelemetry(d);
+      return `
+        <div class="conn-tile ${t.online ? 'online' : ''} btn-open-detail" data-dev-id="${escapeHtml(d.id)}" role="button" tabindex="0">
+          <div class="conn-tile-top">
+            <span class="muted" style="font-size:11.5px;font-weight:600;color:${t.online ? 'var(--emerald)' : 'var(--text-muted)'};">${t.online ? 'online' : 'offline'}</span>
+            <span class="conn-switch ${t.online ? 'on' : ''}"></span>
+          </div>
+          <div>
+            <strong>${escapeHtml(d.device_name)}</strong>
+            <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)}</div>
+          </div>
+          <div class="row" style="justify-content:space-between;margin-top:auto;">
+            ${renderBatteryPill(t.battery)}
+            <span class="action-link" style="font-size:11.5px;">Details &rarr;</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="greet-card">
+      <div>
+        <div class="card-eyebrow">${escapeHtml(today)} • DEVICE HEALTH ${healthPct}%</div>
+        <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
+        <div class="muted">Connected devices: <strong>${onlineCount}/${state.devices.length} online</strong> • Tap any device tile for Device Details or ring instantly.</div>
+      </div>
+      <div class="row">
+        ${
+          quickTarget
+            ? `<button class="btn btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">Quick Find ${escapeHtml(quickTarget.device_name)}</button>`
+            : ''
+        }
+        <button class="btn btn-secondary nav-jump" data-jump="devices">+ Pair New Phone</button>
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="card-eyebrow">HOME DASHBOARD — DEVICE CONNECTIONS</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Connected Devices &amp; Health</h3>
+        <span class="tag-live">TAP ANY DEVICE FOR DETAILS</span>
+      </div>
+      <div class="conn-grid">
+        ${tiles || '<div class="muted">No connected devices yet. Register this browser or pair your phone.</div>'}
+      </div>
+    </div>
+  `;
+}
+
+function renderDeviceDetailView(device: PublicDevice): string {
+  const t = getDeviceTelemetry(device);
+  const pct = t.battery ?? 85;
+  const fillClass = pct >= 60 ? 'high' : pct <= 20 ? 'low' : '';
+  return `
+    <div class="panel-card glow-cyan">
+      <div class="card-title-row" style="margin-bottom:14px;">
+        <div class="row">
+          <button id="btn-close-detail" class="btn btn-secondary" style="padding:6px 12px;">&larr; Back</button>
+          <div>
+            <div class="card-eyebrow">DEVICE DETAILS</div>
+            <h2 class="card-title">${escapeHtml(device.device_name)}</h2>
+          </div>
+        </div>
+        <div class="row">
+          <span class="status-pill ${t.online ? 'online' : 'offline'}">${t.online ? 'Connected' : 'Offline'}</span>
+          <button id="btn-detail-rename" class="btn btn-secondary" data-dev-id="${escapeHtml(device.id)}" style="padding:6px 11px;font-size:12px;">&#9998; Rename</button>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <!-- Vertical Glowing Battery Bar (Image 2 Right) -->
+        <div class="vbatt-col">
+          <div class="vbatt-pct">${pct}%</div>
+          <div class="vbatt-track">
+            <div class="vbatt-fill ${fillClass}" style="height:${Math.max(8, Math.min(100, pct))}%"></div>
+          </div>
+          <div class="muted" style="font-size:11px;">Battery</div>
+        </div>
+
+        <div class="col-stack" style="gap:12px;">
+          <div class="muted mono">Serial / Device ID: ${escapeHtml(device.id)}</div>
+          <div class="stat-mini-grid">
+            <div class="stat-mini"><div class="label">Phone Model</div><div class="val">${escapeHtml(t.model)}</div></div>
+            <div class="stat-mini"><div class="label">Connection</div><div class="val">${escapeHtml(t.network)}</div></div>
+            <div class="stat-mini"><div class="label">Registered Date</div><div class="val">${escapeHtml(fmtTime(device.created_at))}</div></div>
+            <div class="stat-mini"><div class="label">Last Connected</div><div class="val">${escapeHtml(fmtTime(device.last_seen_at))}</div></div>
+            <div class="stat-mini"><div class="label">App Status</div><div class="val">${escapeHtml(t.appStatus)}</div></div>
+            <div class="stat-mini"><div class="label">Last Known Location</div><div class="val">${device.location_sharing_enabled && device.last_known_location ? escapeHtml(device.last_known_location) : 'Opt-in location off'}</div></div>
+          </div>
+
+          <div class="row" style="margin-top:6px;">
+            <button class="btn btn-quick-ring" data-target="${escapeHtml(device.id)}">Quick Find Ring</button>
+            <button class="btn btn-danger nav-jump" data-jump="recovery">Open Lost Phone Mode</button>
+            <button class="btn btn-secondary nav-jump" data-jump="find">Alarm Profiles</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderGuidedPairingWizard(): string {
+  const step = state.pairWizardStep;
+  const wifis = ['Home Wifi', 'Hotspot', '5G Mobile Data', 'Office Wifi', 'Other...'];
+  return `
+    <div class="panel-card">
+      <div class="card-eyebrow">GUIDED PAIRING MODE FLOW</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Activate Pairing Mode in 3 Steps</h3>
+        <div class="row">
+          <button class="filter-chip ${step === 1 ? 'active' : ''} btn-wiz-step" data-step="1">1. QR Code</button>
+          <button class="filter-chip ${step === 2 ? 'active' : ''} btn-wiz-step" data-step="2">2. Pairing Mode</button>
+          <button class="filter-chip ${step === 3 ? 'active' : ''} btn-wiz-step" data-step="3">3. Network</button>
+        </div>
+      </div>
+      <div class="pair-wizard">
+        <div class="pair-step-card ${step === 1 ? 'active-step' : ''}">
+          <div>
+            <div class="card-eyebrow">STEP 1</div>
+            <h4 style="margin:4px 0;">Scan QR Code</h4>
+            <p class="muted" style="font-size:12px;margin:0;">Align your phone camera with the pairing QR code or enter the 6-digit code manually.</p>
+          </div>
+          <div class="qr-frame">
+            <span class="mono" style="color:var(--cyan);font-size:11px;text-align:center;">[ QR FRAME ]<br/>6-Digit Ready</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-wiz-step" data-step="2" style="width:100%;">Enter 6-Digit Code / Next</button>
+        </div>
+
+        <div class="pair-step-card ${step === 2 ? 'active-step' : ''}">
+          <div>
+            <div class="card-eyebrow">STEP 2</div>
+            <h4 style="margin:4px 0;">Activate Pairing Mode</h4>
+            <p class="muted" style="font-size:12px;margin:0;">Open Phone Finder on your phone and tap "Pair Device" until the blue indicator pulses.</p>
+          </div>
+          <div class="bt-beacon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M6.5 6.5l11 11L12 22V2l5.5 4.5-11 11"/></svg>
+            <span class="bt-pulse" aria-hidden="true"></span>
+          </div>
+          <button type="button" class="btn btn-wiz-step" data-step="3" style="width:100%;border-radius:999px;">Continue</button>
+        </div>
+
+        <div class="pair-step-card ${step === 3 ? 'active-step' : ''}">
+          <div>
+            <div class="card-eyebrow">STEP 3</div>
+            <h4 style="margin:4px 0;">Choose Device Network</h4>
+            <p class="muted" style="font-size:12px;margin:0;">Confirm the internet connection your phone will use for Remote Ring delivery.</p>
+          </div>
+          <div class="wifi-list">
+            ${wifis
+              .map(
+                (w) =>
+                  `<button type="button" class="wifi-row ${state.selectedWifi === w ? 'selected' : ''} btn-wifi-pick" data-wifi="${escapeHtml(w)}"><span>${escapeHtml(w)}</span><span>${state.selectedWifi === w ? '✓' : ''}</span></button>`,
+              )
+              .join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderFindMyDeviceMapCard(): string {
+  const list = state.devices.slice(0, 4);
+  return `
+    <div class="fmd-card">
+      <div class="fmd-header">
+        <span>Find my device</span>
+        <span class="tag-live">${state.trustedLocationConsent ? 'OPT-IN MAP READY' : 'LAST-KNOWN VIEW'}</span>
+      </div>
+      <div class="fmd-map-wrap">
+        <svg viewBox="0 0 420 215" width="100%" height="215" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Find my device stylized map">
+          <rect width="420" height="215" fill="#0f1b45"/>
+          <path d="M0 40 L420 120 M60 0 L190 215 M230 0 L370 215 M0 160 L420 65 M140 0 L40 215" stroke="#1b306e" stroke-width="10"/>
+          <path d="M12 110 L420 185 M310 0 L240 215" stroke="#16285c" stroke-width="6"/>
+          <rect x="35" y="120" width="65" height="45" rx="6" fill="#133d55" opacity="0.65"/>
+          <rect x="275" y="30" width="80" height="50" rx="6" fill="#133d55" opacity="0.65"/>
+          <!-- Offline/Last-Known Red Radar Dot -->
+          <circle cx="112" cy="86" r="24" fill="#ef4444" opacity="0.22"/>
+          <circle cx="112" cy="86" r="5" fill="#ef4444"/>
+          <!-- Live Online Green Pin + Pulse -->
+          <circle cx="248" cy="128" r="34" fill="#10b981" opacity="0.22"/>
+          <path d="M248 64 C230 64 218 78 218 95 C218 116 248 142 248 142 C248 142 278 116 278 95 C278 78 266 64 248 64 Z" fill="#10b981"/>
+          <circle cx="248" cy="94" r="10" fill="#0c1433"/>
+        </svg>
+      </div>
+      <div class="fmd-list">
+        ${
+          list.length === 0
+            ? '<div class="muted">No devices registered yet.</div>'
+            : list
+                .map((d) => {
+                  const t = getDeviceTelemetry(d);
+                  return `
+                    <div class="fmd-row btn-open-detail" data-dev-id="${escapeHtml(d.id)}">
+                      <div class="row" style="gap:10px;">
+                        <div class="fmd-circle ${t.online ? 'green' : 'red'}">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>
+                        </div>
+                        <div>
+                          <div style="font-weight:700;font-size:13px;">${escapeHtml(d.device_name)}</div>
+                          <div class="muted" style="font-size:11.5px;">Last seen ${escapeHtml(fmtTime(d.last_seen_at))} • ${t.online ? 'LIVE' : 'LAST KNOWN'}</div>
+                        </div>
+                      </div>
+                      <button type="button" class="fmd-info-btn" title="Open Device Details">i</button>
+                    </div>
+                  `;
+                })
+                .join('')
+        }
+      </div>
+    </div>
+  `;
+}
+
 function renderDashboardHome(): string {
   const d = state.dsp;
   return `
+    ${renderHomeGreetingAndConnections()}
     ${renderKpiRow()}
     <div class="split-grid">
       <div class="col-stack">
@@ -791,6 +1022,7 @@ function renderFindPhoneTab(): string {
     .join('');
 
   return `
+    ${renderFindMyDeviceMapCard()}
     <div class="split-grid">
       <!-- Feature 3: Remote Ring Mode -->
       <div class="panel-card glow-cyan">
@@ -998,6 +1230,7 @@ function renderDevicesAndPairingTab(): string {
 
   return `
     ${renderDeviceInventoryCard(true)}
+    ${renderGuidedPairingWizard()}
 
     <div class="panel-card glow-cyan">
       <div class="card-eyebrow">1. SMART DEVICE PAIRING</div>
@@ -1346,8 +1579,10 @@ function renderDashboardShell(): string {
     ? `<img src="${escapeHtml(state.avatarDataUrl)}" alt="${PROFILE_NAME} profile picture" />`
     : 'LM';
 
-  const bodyHtml =
-    state.activeTab === 'home'
+  const detailDev = state.detailDeviceId ? state.devices.find((d) => d.id === state.detailDeviceId) : null;
+  const bodyHtml = detailDev
+    ? `<div class="col-stack">${renderDeviceDetailView(detailDev)}</div>`
+    : state.activeTab === 'home'
       ? renderDashboardHome()
       : state.activeTab === 'devices'
         ? `<div class="col-stack">${renderDevicesAndPairingTab()}</div>`
@@ -1567,6 +1802,7 @@ function attachHandlers() {
   document.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       stopActiveScanner();
+      state.detailDeviceId = null;
       state.activeTab = (btn.dataset.tab as Tab) ?? 'home';
       render();
     });
@@ -1575,7 +1811,57 @@ function attachHandlers() {
   document.querySelectorAll<HTMLButtonElement>('.nav-jump').forEach((btn) => {
     btn.addEventListener('click', () => {
       stopActiveScanner();
+      state.detailDeviceId = null;
       state.activeTab = (btn.dataset.jump as Tab) ?? 'home';
+      render();
+    });
+  });
+
+  // Device Detail & Guided Pairing Wizard handlers
+  document.querySelectorAll<HTMLElement>('.btn-open-detail').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.devId;
+      if (id) {
+        state.detailDeviceId = id;
+        render();
+      }
+    });
+  });
+  document.getElementById('btn-close-detail')?.addEventListener('click', () => {
+    state.detailDeviceId = null;
+    render();
+  });
+  document.getElementById('btn-detail-rename')?.addEventListener('click', async (e) => {
+    const id = (e.currentTarget as HTMLButtonElement).dataset.devId;
+    const dev = state.devices.find((d) => d.id === id);
+    if (!id || !dev) return;
+    const nextName = window.prompt('Rename device:', dev.device_name)?.trim();
+    if (!nextName || nextName === dev.device_name) return;
+    state.busy = true;
+    render();
+    try {
+      await CompanionApi.renameDevice(state.session.apiBaseUrl, state.session.accessToken, id, nextName);
+      setBanner('ok', `Renamed device to "${nextName}".`);
+      await refreshAll();
+    } catch (err) {
+      state.busy = false;
+      setBanner('error', err instanceof Error ? err.message : 'Rename failed');
+      render();
+    }
+  });
+  document.querySelectorAll<HTMLButtonElement>('.btn-wiz-step').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = Number(btn.dataset.step);
+      if (s === 1 || s === 2 || s === 3) {
+        state.pairWizardStep = s;
+        render();
+      }
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>('.btn-wifi-pick').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedWifi = btn.dataset.wifi ?? 'Home Wifi';
+      setBanner('ok', `Selected "${state.selectedWifi}" for device pairing network.`);
       render();
     });
   });
