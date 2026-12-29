@@ -298,7 +298,7 @@ function renderAuthView(): string {
       <div class="panel-card glow-cyan auth-card">
         <div class="sidebar-brand" style="padding:0 0 16px;">
           ${BRAND_SVG}
-          <span class="brand-wordmark"><span class="w-cyan">Universal</span><span class="w-purple">Finder</span></span>
+          <span class="brand-wordmark"><span class="w-cyan">Phone</span> <span class="w-purple">Finder</span></span>
         </div>
         <div class="card-eyebrow">ENTERPRISE DEVICE MANAGEMENT</div>
         <h2 class="card-title" style="margin-bottom:8px;">Sign In to Dashboard</h2>
@@ -924,7 +924,7 @@ function renderDashboardShell(): string {
       <aside class="sidebar" aria-label="Vertical dashboard sidebar">
         <div class="sidebar-brand">
           ${BRAND_SVG}
-          <span class="brand-wordmark"><span class="w-cyan">Universal</span><span class="w-purple">Finder</span></span>
+          <span class="brand-wordmark"><span class="w-cyan">Phone</span> <span class="w-purple">Finder</span></span>
         </div>
         ${navItems
           .map(
@@ -947,7 +947,7 @@ function renderDashboardShell(): string {
       <main class="main-area">
         <header class="page-header">
           <div>
-            <div class="page-eyebrow">Universal Phone Finder Management</div>
+            <div class="page-eyebrow">Phone Finder Management</div>
             <h1 class="page-title">${activeTitle}</h1>
           </div>
           <div class="header-right">
