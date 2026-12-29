@@ -387,4 +387,91 @@ describe('Universal Phone Finder Companion API', () => {
       .set('Authorization', `Bearer ${user.access_token}`);
     assert.equal(afterDelete.status, 401);
   });
+
+  it('supports 6-digit pairing codes, telemetry, opt-in last-known info, Lost Phone Mode, Remote Ring alarm options & stop, and security audit history', async () => {
+    const { app } = createTestHarness();
+    const user = await registerUser(app, 'lematinho@example.com');
+    const phone = await registerDevice(app, user.access_token, 'Tecno Spark 20', 'fcm-spark-20');
+    const companion = await registerDevice(app, user.access_token, 'Infinix Hot 40', 'fcm-hot-40');
+
+    // 1. Six-digit numeric pairing code
+    const pc = await request(app)
+      .post(`/v1/devices/${phone.device.id}/pairing-codes`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send();
+    assert.equal(pc.status, 201);
+    assert.match(pc.body.pairing_code, /^\d{6}$/);
+
+    const accept = await request(app)
+      .post('/v1/device-links/accept')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        target_device_id: phone.device.id,
+        companion_device_id: companion.device.id,
+        pairing_code: pc.body.pairing_code,
+        explicit_approval: true,
+      });
+    assert.equal(accept.status, 201);
+
+    // 2. Real-time telemetry + opt-in last-known location + Lost Phone Mode
+    const patch = await request(app)
+      .patch(`/v1/devices/${phone.device.id}`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        device_model: 'Tecno Spark 20 (KJ5)',
+        battery_percent: 42,
+        network_status: 'Wi-Fi',
+        app_install_status: 'Installed v1.2',
+        permissions_ready: true,
+        location_sharing_enabled: true,
+        last_known_location: 'Ikeja, Lagos',
+        lost_mode_enabled: true,
+        recovery_message: 'This phone is lost. Please help give it back.',
+        owner_contact_phone: '+234 800 000 0000',
+        notify_on_reconnect: true,
+        heartbeat: true,
+      });
+    assert.equal(patch.status, 200);
+    assert.equal(patch.body.device.device_model, 'Tecno Spark 20 (KJ5)');
+    assert.equal(patch.body.device.battery_percent, 42);
+    assert.equal(patch.body.device.last_known_location, 'Ikeja, Lagos');
+    assert.equal(patch.body.device.lost_mode_enabled, true);
+
+    // 3. Remote Ring with custom alarm options + Stop Alarm command
+    const ring = await request(app)
+      .post('/v1/find-commands')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({
+        sender_device_id: companion.device.id,
+        target_device_id: phone.device.id,
+        requested_actions: ['ring', 'vibrate', 'torch'],
+        alarm_options: {
+          loud_alarm: true,
+          repeating: true,
+          alarm_sound: 'Sonar Beacon',
+          flashlight_blink: true,
+          volume: 100,
+          duration_seconds: 60,
+          vibrate: true,
+        },
+      });
+    assert.equal(ring.status, 201);
+    assert.equal(ring.body.command.alarm_options.alarm_sound, 'Sonar Beacon');
+
+    const stop = await request(app)
+      .post(`/v1/find-commands/${ring.body.command.id}/stop`)
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send();
+    assert.equal(stop.status, 200);
+    assert.equal(stop.body.command.status, 'cancelled');
+
+    // 4. Security Activity History contains pairing, alert, permission, lost mode, and stop events
+    const evs = await request(app).get('/v1/events').set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(evs.status, 200);
+    const types = new Set((evs.body.events as Array<{ event_type: string }>).map((e) => e.event_type));
+    assert.ok(types.has('trusted_device_linked'));
+    assert.ok(types.has('permission_changed'));
+    assert.ok(types.has('lost_mode_updated'));
+    assert.ok(types.has('alarm_stopped'));
+  });
 });

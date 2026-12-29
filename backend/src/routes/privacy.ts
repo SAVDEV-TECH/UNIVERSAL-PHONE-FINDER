@@ -6,7 +6,7 @@ import { toPublicDevice } from '../types.js';
 
 const consentSchema = z.object({
   device_id: z.string().uuid(),
-  permission_type: z.enum(['microphone', 'notifications', 'battery_guidance', 'torch', 'remote_find']),
+  permission_type: z.enum(['microphone', 'notifications', 'battery_guidance', 'torch', 'remote_find', 'location_sharing']),
   status: z.enum(['granted', 'denied', 'revoked', 'not_requested']),
 });
 
@@ -36,12 +36,19 @@ export function createPrivacyRouter(repo: Repository, now: () => number): Router
         res.status(404).json({ error: 'device_not_found', message: 'Device not found' });
         return;
       }
+      const nowIso = new Date(now()).toISOString();
       const consent = await repo.upsertConsentRecord({
         userId: req.userId!,
         deviceId: device.id,
         permissionType: body.permission_type,
         status: body.status,
-        nowIso: new Date(now()).toISOString(),
+        nowIso,
+      });
+      await repo.appendDeviceEvent({
+        deviceId: device.id,
+        eventType: 'permission_changed',
+        timestamp: nowIso,
+        metadataMinimal: { permission_type: body.permission_type, status: body.status },
       });
       res.status(200).json({ consent });
     } catch (err) {

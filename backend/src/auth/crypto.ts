@@ -33,16 +33,11 @@ export function timingSafeEqualHex(a: string, b: string): boolean {
 }
 
 /**
- * Generates an unambiguous 8-character pairing code (e.g. "K7M4-Q9P2") using CSPRNG.
+ * Generates an unambiguous 6-digit numeric pairing code (e.g. "482915") using CSPRNG.
  */
 export function generatePairingCode(): string {
-  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const bytes = crypto.randomBytes(8);
-  let chars = '';
-  for (let i = 0; i < 8; i++) {
-    chars += alphabet[bytes[i] % alphabet.length];
-  }
-  return `${chars.slice(0, 4)}-${chars.slice(4)}`;
+  const num = crypto.randomInt(0, 1_000_000);
+  return String(num).padStart(6, '0');
 }
 
 export function normalizePairingCode(code: string): string {

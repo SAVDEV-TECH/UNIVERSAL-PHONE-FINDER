@@ -308,6 +308,7 @@ export class PostgresRepository implements Repository {
     senderDeviceId: string;
     targetDeviceId: string;
     requestedActions: FindAction[];
+    alarmOptions?: import('../types.js').AlarmOptions;
     createdAt: string;
     expiresAt: string;
   }): Promise<FindCommand> {
@@ -326,6 +327,7 @@ export class PostgresRepository implements Repository {
     const r = rows[0];
     return {
       ...r,
+      alarm_options: input.alarmOptions,
       created_at: iso(r.created_at),
       expires_at: iso(r.expires_at),
       acknowledged_at: isoOrNull(r.acknowledged_at),

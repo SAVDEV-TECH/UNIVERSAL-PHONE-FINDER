@@ -104,10 +104,21 @@ export class MemoryRepository implements Repository {
       id: crypto.randomUUID(),
       user_id: input.userId,
       device_name: input.deviceName,
+      device_model: input.deviceModel ?? `${input.platform.toUpperCase()} Device`,
       platform: input.platform,
       os_version: input.osVersion,
       push_token_ref: input.pushTokenRef,
       device_secret_hash: input.deviceSecretHash,
+      battery_percent: input.batteryPercent ?? null,
+      network_status: input.networkStatus ?? (input.pushTokenRef ? 'Wi-Fi' : 'Offline'),
+      app_install_status: input.appInstallStatus ?? (input.platform === 'web' ? 'Web Companion' : 'Installed v1.2'),
+      permissions_ready: input.permissionsReady ?? Boolean(input.pushTokenRef),
+      location_sharing_enabled: false,
+      last_known_location: null,
+      lost_mode_enabled: false,
+      recovery_message: null,
+      owner_contact_phone: null,
+      notify_on_reconnect: false,
       last_seen_at: input.nowIso,
       created_at: input.nowIso,
     };
@@ -133,8 +144,23 @@ export class MemoryRepository implements Repository {
     const updated: Device = {
       ...existing,
       device_name: patch.deviceName ?? existing.device_name,
+      device_model: patch.deviceModel ?? existing.device_model,
       os_version: patch.osVersion ?? existing.os_version,
       push_token_ref: patch.pushTokenRef !== undefined ? patch.pushTokenRef : existing.push_token_ref,
+      battery_percent: patch.batteryPercent !== undefined ? patch.batteryPercent : existing.battery_percent,
+      network_status: patch.networkStatus !== undefined ? patch.networkStatus : existing.network_status,
+      app_install_status: patch.appInstallStatus ?? existing.app_install_status,
+      permissions_ready: patch.permissionsReady !== undefined ? patch.permissionsReady : existing.permissions_ready,
+      location_sharing_enabled:
+        patch.locationSharingEnabled !== undefined ? patch.locationSharingEnabled : existing.location_sharing_enabled,
+      last_known_location:
+        patch.lastKnownLocation !== undefined ? patch.lastKnownLocation : existing.last_known_location,
+      lost_mode_enabled: patch.lostModeEnabled !== undefined ? patch.lostModeEnabled : existing.lost_mode_enabled,
+      recovery_message: patch.recoveryMessage !== undefined ? patch.recoveryMessage : existing.recovery_message,
+      owner_contact_phone:
+        patch.ownerContactPhone !== undefined ? patch.ownerContactPhone : existing.owner_contact_phone,
+      notify_on_reconnect:
+        patch.notifyOnReconnect !== undefined ? patch.notifyOnReconnect : existing.notify_on_reconnect,
       last_seen_at: patch.lastSeenAt ?? existing.last_seen_at,
     };
     this.devices.set(id, updated);
@@ -287,6 +313,7 @@ export class MemoryRepository implements Repository {
     senderDeviceId: string;
     targetDeviceId: string;
     requestedActions: FindAction[];
+    alarmOptions?: import('../types.js').AlarmOptions;
     createdAt: string;
     expiresAt: string;
   }): Promise<FindCommand> {
@@ -295,6 +322,7 @@ export class MemoryRepository implements Repository {
       sender_device_id: input.senderDeviceId,
       target_device_id: input.targetDeviceId,
       requested_actions: [...input.requestedActions],
+      alarm_options: input.alarmOptions ? { ...input.alarmOptions } : undefined,
       created_at: input.createdAt,
       expires_at: input.expiresAt,
       status: 'pending',

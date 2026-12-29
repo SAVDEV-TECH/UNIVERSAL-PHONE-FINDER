@@ -1,4 +1,5 @@
 import type {
+  AlarmOptions,
   ConsentRecord,
   ConsentStatus,
   Device,
@@ -19,17 +20,33 @@ import type {
 export interface CreateDeviceInput {
   userId: string;
   deviceName: string;
+  deviceModel?: string;
   platform: Platform;
   osVersion: string;
   pushTokenRef: string | null;
   deviceSecretHash: string;
+  batteryPercent?: number | null;
+  networkStatus?: string | null;
+  appInstallStatus?: string;
+  permissionsReady?: boolean;
   nowIso: string;
 }
 
 export interface UpdateDeviceInput {
   deviceName?: string;
+  deviceModel?: string;
   osVersion?: string;
   pushTokenRef?: string | null;
+  batteryPercent?: number | null;
+  networkStatus?: string | null;
+  appInstallStatus?: string;
+  permissionsReady?: boolean;
+  locationSharingEnabled?: boolean;
+  lastKnownLocation?: string | null;
+  lostModeEnabled?: boolean;
+  recoveryMessage?: string | null;
+  ownerContactPhone?: string | null;
+  notifyOnReconnect?: boolean;
   lastSeenAt?: string;
 }
 
@@ -87,6 +104,7 @@ export interface Repository {
     senderDeviceId: string;
     targetDeviceId: string;
     requestedActions: FindAction[];
+    alarmOptions?: AlarmOptions;
     createdAt: string;
     expiresAt: string;
   }): Promise<FindCommand>;

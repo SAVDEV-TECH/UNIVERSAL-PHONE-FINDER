@@ -1,17 +1,28 @@
 export type UserStatus = 'active' | 'suspended' | 'deleted';
 export type Platform = 'android' | 'ios' | 'web';
 export type TrustedLinkStatus = 'active' | 'revoked';
-export type TriggerType = 'clap' | 'whistle' | 'snap';
+export type TriggerType = 'clap' | 'whistle' | 'snap' | 'custom';
 export type Sensitivity = 'low' | 'medium' | 'high';
 export type FindAction = 'ring' | 'vibrate' | 'torch';
-export type FindCommandStatus = 'pending' | 'delivered' | 'acknowledged' | 'expired' | 'failed';
+export type FindCommandStatus = 'pending' | 'delivered' | 'acknowledged' | 'expired' | 'failed' | 'cancelled';
 export type PermissionType =
   | 'microphone'
   | 'notifications'
   | 'battery_guidance'
   | 'torch'
-  | 'remote_find';
+  | 'remote_find'
+  | 'location_sharing';
 export type ConsentStatus = 'granted' | 'denied' | 'revoked' | 'not_requested';
+
+export interface AlarmOptions {
+  loud_alarm?: boolean;
+  repeating?: boolean;
+  alarm_sound?: string;
+  flashlight_blink?: boolean;
+  volume?: number;
+  duration_seconds?: number;
+  vibrate?: boolean;
+}
 
 export interface User {
   id: string;
@@ -25,10 +36,21 @@ export interface Device {
   id: string;
   user_id: string;
   device_name: string;
+  device_model?: string;
   platform: Platform;
   os_version: string;
   push_token_ref: string | null;
   device_secret_hash: string;
+  battery_percent?: number | null;
+  network_status?: string | null;
+  app_install_status?: string;
+  permissions_ready?: boolean;
+  location_sharing_enabled?: boolean;
+  last_known_location?: string | null;
+  lost_mode_enabled?: boolean;
+  recovery_message?: string | null;
+  owner_contact_phone?: string | null;
+  notify_on_reconnect?: boolean;
   last_seen_at: string;
   created_at: string;
 }
@@ -37,9 +59,20 @@ export interface PublicDevice {
   id: string;
   user_id: string;
   device_name: string;
+  device_model: string;
   platform: Platform;
   os_version: string;
   has_push_token: boolean;
+  battery_percent: number | null;
+  network_status: string | null;
+  app_install_status: string;
+  permissions_ready: boolean;
+  location_sharing_enabled: boolean;
+  last_known_location: string | null;
+  lost_mode_enabled: boolean;
+  recovery_message: string | null;
+  owner_contact_phone: string | null;
+  notify_on_reconnect: boolean;
   last_seen_at: string;
   created_at: string;
 }
@@ -81,6 +114,7 @@ export interface FindCommand {
   sender_device_id: string;
   target_device_id: string;
   requested_actions: FindAction[];
+  alarm_options?: AlarmOptions;
   created_at: string;
   expires_at: string;
   status: FindCommandStatus;
@@ -110,9 +144,20 @@ export function toPublicDevice(d: Device): PublicDevice {
     id: d.id,
     user_id: d.user_id,
     device_name: d.device_name,
+    device_model: d.device_model ?? `${d.platform.toUpperCase()} Device`,
     platform: d.platform,
     os_version: d.os_version,
     has_push_token: Boolean(d.push_token_ref),
+    battery_percent: d.battery_percent ?? null,
+    network_status: d.network_status ?? (d.push_token_ref ? 'Wi-Fi' : 'Offline'),
+    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v1.2'),
+    permissions_ready: d.permissions_ready ?? Boolean(d.push_token_ref),
+    location_sharing_enabled: d.location_sharing_enabled ?? false,
+    last_known_location: d.location_sharing_enabled ? (d.last_known_location ?? null) : null,
+    lost_mode_enabled: d.lost_mode_enabled ?? false,
+    recovery_message: d.recovery_message ?? null,
+    owner_contact_phone: d.owner_contact_phone ?? null,
+    notify_on_reconnect: d.notify_on_reconnect ?? false,
     last_seen_at: d.last_seen_at,
     created_at: d.created_at,
   };

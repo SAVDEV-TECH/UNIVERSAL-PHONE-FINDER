@@ -8,6 +8,18 @@ import type { FindCommandLimiter } from '../middleware/rateLimit.js';
 import { sha256Hex, timingSafeEqualHex } from '../auth/crypto.js';
 import type { FindCommand } from '../types.js';
 
+const alarmOptionsSchema = z
+  .object({
+    loud_alarm: z.boolean().optional(),
+    repeating: z.boolean().optional(),
+    alarm_sound: z.string().trim().max(40).optional(),
+    flashlight_blink: z.boolean().optional(),
+    volume: z.number().int().min(10).max(100).optional(),
+    duration_seconds: z.number().int().min(5).max(300).optional(),
+    vibrate: z.boolean().optional(),
+  })
+  .optional();
+
 const sendFindCommandSchema = z.object({
   sender_device_id: z.string().uuid(),
   target_device_id: z.string().uuid(),
@@ -16,6 +28,7 @@ const sendFindCommandSchema = z.object({
     .min(1)
     .max(3)
     .default(['ring', 'vibrate']),
+  alarm_options: alarmOptionsSchema,
   expires_in_seconds: z.number().int().min(10).max(600).optional(),
 });
 
@@ -105,6 +118,7 @@ export function createFindCommandsRouter(
         senderDeviceId: senderDevice.id,
         targetDeviceId: targetDevice.id,
         requestedActions: uniqueActions,
+        alarmOptions: body.alarm_options,
         createdAt: createdAtIso,
         expiresAt: expiresAtIso,
       });
@@ -120,12 +134,14 @@ export function createFindCommandsRouter(
 
       await repo.appendDeviceEvent({
         deviceId: targetDevice.id,
-        eventType: 'find_command_dispatched',
+        eventType: pushResult.delivered ? 'find_command_dispatched' : 'alert_failed',
         timestamp: createdAtIso,
         metadataMinimal: {
           command_id: command.id,
           status: updated!.status,
           provider: pushResult.provider,
+          alarm_sound: body.alarm_options?.alarm_sound ?? 'default',
+          repeating: body.alarm_options?.repeating ?? false,
         },
       });
 
@@ -178,6 +194,39 @@ export function createFindCommandsRouter(
         command: refreshed,
         target_last_seen_at: target?.last_seen_at ?? null,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /v1/find-commands/:id/stop — Owner stops an active remote alarm
+  router.post('/:id/stop', async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const cmd = await repo.findCommandById(String(req.params.id));
+      if (!cmd) {
+        res.status(404).json({ error: 'command_not_found', message: 'Find command not found' });
+        return;
+      }
+      const [sender, target] = await Promise.all([
+        repo.findDeviceById(cmd.sender_device_id),
+        repo.findDeviceById(cmd.target_device_id),
+      ]);
+      const isParticipant = sender?.user_id === req.userId || target?.user_id === req.userId;
+      if (!isParticipant) {
+        res.status(403).json({ error: 'forbidden', message: 'Not authorized to stop this alarm' });
+        return;
+      }
+      const nowIso = new Date(now()).toISOString();
+      const stopped = await repo.updateFindCommandStatus(cmd.id, 'cancelled', {
+        failureReason: 'stopped_by_owner',
+      });
+      await repo.appendDeviceEvent({
+        deviceId: cmd.target_device_id,
+        eventType: 'alarm_stopped',
+        timestamp: nowIso,
+        metadataMinimal: { command_id: cmd.id, stopped_by: req.userId! },
+      });
+      res.status(200).json({ command: stopped, message: 'Stop alarm command sent.' });
     } catch (err) {
       next(err);
     }

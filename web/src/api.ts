@@ -1,10 +1,31 @@
+export interface AlarmOptions {
+  loud_alarm?: boolean;
+  repeating?: boolean;
+  alarm_sound?: string;
+  flashlight_blink?: boolean;
+  volume?: number;
+  duration_seconds?: number;
+  vibrate?: boolean;
+}
+
 export interface PublicDevice {
   id: string;
   user_id: string;
   device_name: string;
+  device_model?: string;
   platform: 'android' | 'ios' | 'web';
   os_version: string;
   has_push_token: boolean;
+  battery_percent?: number | null;
+  network_status?: string | null;
+  app_install_status?: string;
+  permissions_ready?: boolean;
+  location_sharing_enabled?: boolean;
+  last_known_location?: string | null;
+  lost_mode_enabled?: boolean;
+  recovery_message?: string | null;
+  owner_contact_phone?: string | null;
+  notify_on_reconnect?: boolean;
   last_seen_at: string;
   created_at: string;
 }
@@ -24,9 +45,10 @@ export interface FindCommand {
   sender_device_id: string;
   target_device_id: string;
   requested_actions: Array<'ring' | 'vibrate' | 'torch'>;
+  alarm_options?: AlarmOptions;
   created_at: string;
   expires_at: string;
-  status: 'pending' | 'delivered' | 'acknowledged' | 'expired' | 'failed';
+  status: 'pending' | 'delivered' | 'acknowledged' | 'expired' | 'failed' | 'cancelled';
   failure_reason: string | null;
   acknowledged_at: string | null;
 }
@@ -109,11 +131,27 @@ export const CompanionApi = {
     apiJson<{ device: PublicDevice; device_secret: string }>(baseUrl, '/v1/devices/register', {
       method: 'POST',
       token,
-      body: { device_name, platform: 'web', os_version, push_token_ref: null },
+      body: {
+        device_name,
+        device_model: 'Web Companion Browser',
+        platform: 'web',
+        os_version,
+        push_token_ref: null,
+        network_status: 'Wi-Fi',
+        app_install_status: 'Web Companion',
+        permissions_ready: true,
+      },
     }),
 
   listDevices: (baseUrl: string, token: string) =>
     apiJson<{ devices: PublicDevice[] }>(baseUrl, '/v1/devices', { token }),
+
+  updateDevice: (baseUrl: string, token: string, deviceId: string, patch: Record<string, unknown>) =>
+    apiJson<{ device: PublicDevice }>(baseUrl, `/v1/devices/${deviceId}`, {
+      method: 'PATCH',
+      token,
+      body: patch,
+    }),
 
   renameDevice: (baseUrl: string, token: string, deviceId: string, device_name: string) =>
     apiJson<{ device: PublicDevice }>(baseUrl, `/v1/devices/${deviceId}`, {
@@ -156,6 +194,7 @@ export const CompanionApi = {
       sender_device_id: string;
       target_device_id: string;
       requested_actions: Array<'ring' | 'vibrate' | 'torch'>;
+      alarm_options?: AlarmOptions;
       expires_in_seconds: number;
     },
   ) =>
@@ -163,6 +202,13 @@ export const CompanionApi = {
       method: 'POST',
       token,
       body: payload,
+    }),
+
+  stopFindCommand: (baseUrl: string, token: string, commandId: string) =>
+    apiJson<{ command: FindCommand; message: string }>(baseUrl, `/v1/find-commands/${commandId}/stop`, {
+      method: 'POST',
+      token,
+      body: {},
     }),
 
   listFindCommands: (baseUrl: string, token: string) =>
