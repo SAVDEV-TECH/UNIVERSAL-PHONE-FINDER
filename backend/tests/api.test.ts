@@ -473,5 +473,19 @@ describe('Universal Phone Finder Companion API', () => {
     assert.ok(types.has('permission_changed'));
     assert.ok(types.has('lost_mode_updated'));
     assert.ok(types.has('alarm_stopped'));
+
+    // 5. Permanent profile avatar persistence via GET/PUT /v1/profile
+    const sampleAvatar = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+    const saveProf = await request(app)
+      .put('/v1/profile')
+      .set('Authorization', `Bearer ${user.access_token}`)
+      .send({ display_name: 'Lematinho', avatar_data_url: sampleAvatar });
+    assert.equal(saveProf.status, 200);
+    assert.equal(saveProf.body.display_name, 'Lematinho');
+    assert.equal(saveProf.body.avatar_data_url, sampleAvatar);
+
+    const getProf = await request(app).get('/v1/profile').set('Authorization', `Bearer ${user.access_token}`);
+    assert.equal(getProf.status, 200);
+    assert.equal(getProf.body.avatar_data_url, sampleAvatar);
   });
 });

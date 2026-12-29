@@ -28,6 +28,8 @@ export interface User {
   id: string;
   email_or_phone: string;
   password_hash: string;
+  display_name?: string;
+  avatar_data_url?: string | null;
   status: UserStatus;
   created_at: string;
 }

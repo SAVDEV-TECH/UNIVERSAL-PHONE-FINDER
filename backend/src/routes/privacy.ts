@@ -128,6 +128,54 @@ export function createPrivacyRouter(repo: Repository, now: () => number): Router
     }
   });
 
+  // GET /v1/profile & PUT /v1/profile — Permanently save display name & compressed profile picture
+  router.get('/profile', async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const user = await repo.findUserById(req.userId!);
+      if (!user) {
+        res.status(404).json({ error: 'not_found', message: 'Account not found' });
+        return;
+      }
+      res.status(200).json({
+        display_name: user.display_name ?? 'Lematinho',
+        avatar_data_url: user.avatar_data_url ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/profile', async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const body = z
+        .object({
+          display_name: z.string().trim().min(1).max(60).optional(),
+          avatar_data_url: z
+            .string()
+            .max(200_000)
+            .refine((v) => v.startsWith('data:image/'), 'Avatar must be a valid data:image/* URL')
+            .nullable()
+            .optional(),
+        })
+        .parse(req.body);
+
+      const updated = await repo.updateUserProfile(req.userId!, {
+        displayName: body.display_name,
+        avatarDataUrl: body.avatar_data_url,
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'not_found', message: 'Account not found' });
+        return;
+      }
+      res.status(200).json({
+        display_name: updated.display_name ?? 'Lematinho',
+        avatar_data_url: updated.avatar_data_url ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // DELETE /v1/account — Permanent account & associated device/link/command deletion (FR-10)
   router.delete('/account', async (req: AuthenticatedRequest, res, next) => {
     try {

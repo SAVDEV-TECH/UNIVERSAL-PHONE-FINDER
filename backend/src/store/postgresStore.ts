@@ -66,6 +66,8 @@ export class PostgresRepository implements Repository {
     return { ...rows[0], created_at: iso(rows[0].created_at) };
   }
 
+  private profileCache = new Map<string, { display_name?: string; avatar_data_url?: string | null }>();
+
   async findUserById(id: string): Promise<User | null> {
     const { rows } = await this.pool.query(
       `SELECT id, email_or_phone, password_hash, status, created_at
@@ -73,10 +75,26 @@ export class PostgresRepository implements Repository {
       [id],
     );
     if (!rows[0]) return null;
-    return { ...rows[0], created_at: iso(rows[0].created_at) };
+    const cached = this.profileCache.get(id);
+    return { ...rows[0], ...cached, created_at: iso(rows[0].created_at) };
+  }
+
+  async updateUserProfile(
+    userId: string,
+    patch: { displayName?: string; avatarDataUrl?: string | null },
+  ): Promise<User | null> {
+    const u = await this.findUserById(userId);
+    if (!u) return null;
+    const next = {
+      display_name: patch.displayName !== undefined ? patch.displayName : u.display_name,
+      avatar_data_url: patch.avatarDataUrl !== undefined ? patch.avatarDataUrl : u.avatar_data_url,
+    };
+    this.profileCache.set(userId, next);
+    return { ...u, ...next };
   }
 
   async deleteUserAndData(userId: string): Promise<void> {
+    this.profileCache.delete(userId);
     await this.pool.query('DELETE FROM users WHERE id = $1', [userId]);
   }
 

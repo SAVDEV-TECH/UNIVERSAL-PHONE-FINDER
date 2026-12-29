@@ -126,12 +126,119 @@ function loadTheme(): ThemeMode {
   return raw === 'light' || raw === 'dark' ? raw : 'dark';
 }
 
+const LEGACY_AVATAR_KEYS = [AVATAR_STORAGE_KEY, 'pf_preview_avatar_lematinho_v1', 'upf_preview_avatar_v1'];
+const AVATAR_IDB_NAME = 'PhoneFinderPermanentStore';
+const AVATAR_IDB_STORE = 'profile';
+const AVATAR_IDB_KEY = 'lematinho_avatar';
+
 function loadAvatar(): string | null {
   try {
-    return localStorage.getItem(AVATAR_STORAGE_KEY);
+    for (const k of LEGACY_AVATAR_KEYS) {
+      const val = localStorage.getItem(k);
+      if (val && val.startsWith('data:image/')) {
+        if (k !== AVATAR_STORAGE_KEY) {
+          try {
+            localStorage.setItem(AVATAR_STORAGE_KEY, val);
+          } catch {
+            // Ignore
+          }
+        }
+        return val;
+      }
+    }
   } catch {
-    return null;
+    // Ignore storage restriction
   }
+  return null;
+}
+
+function openAvatarDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(AVATAR_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(AVATAR_IDB_STORE)) {
+          db.createObjectStore(AVATAR_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbLoadAvatar(): Promise<string | null> {
+  const db = await openAvatarDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(AVATAR_IDB_STORE, 'readonly');
+      const getReq = tx.objectStore(AVATAR_IDB_STORE).get(AVATAR_IDB_KEY);
+      getReq.onsuccess = () => resolve(typeof getReq.result === 'string' ? getReq.result : null);
+      getReq.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function persistAvatarLocally(dataUrl: string): Promise<void> {
+  for (const k of [AVATAR_STORAGE_KEY, 'pf_preview_avatar_lematinho_v1']) {
+    try {
+      localStorage.setItem(k, dataUrl);
+    } catch {
+      // Ignore single-key quota error
+    }
+  }
+  const db = await openAvatarDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(AVATAR_IDB_STORE, 'readwrite');
+      tx.objectStore(AVATAR_IDB_STORE).put(dataUrl, AVATAR_IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function compressAvatarFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file'));
+    reader.onload = () => {
+      const raw = typeof reader.result === 'string' ? reader.result : '';
+      const img = new Image();
+      img.onerror = () => resolve(raw);
+      img.onload = () => {
+        try {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(raw);
+            return;
+          }
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          resolve(canvas.toDataURL('image/jpeg', 0.86));
+        } catch {
+          resolve(raw);
+        }
+      };
+      img.src = raw;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function applyTheme(mode: ThemeMode) {
@@ -332,16 +439,26 @@ async function refreshAll() {
   render();
   try {
     const { apiBaseUrl, accessToken } = state.session;
-    const [devRes, linkRes, cmdRes, evRes] = await Promise.all([
+    const [devRes, linkRes, cmdRes, evRes, profRes] = await Promise.all([
       CompanionApi.listDevices(apiBaseUrl, accessToken),
       CompanionApi.listLinks(apiBaseUrl, accessToken),
       CompanionApi.listFindCommands(apiBaseUrl, accessToken),
       CompanionApi.listEvents(apiBaseUrl, accessToken),
+      CompanionApi.getProfile(apiBaseUrl, accessToken).catch(() => null),
     ]);
     state.devices = devRes.devices;
     state.links = linkRes.links;
     state.commands = cmdRes.commands;
     state.events = evRes.events;
+    if (profRes?.avatar_data_url) {
+      state.avatarDataUrl = profRes.avatar_data_url;
+      void persistAvatarLocally(profRes.avatar_data_url);
+    } else if (state.avatarDataUrl) {
+      void CompanionApi.saveProfile(apiBaseUrl, accessToken, {
+        display_name: PROFILE_NAME,
+        avatar_data_url: state.avatarDataUrl,
+      }).catch(() => undefined);
+    }
 
     if (
       state.session.companionDeviceId &&
@@ -1719,23 +1836,25 @@ function attachHandlers() {
     (document.getElementById('avatar-file-input') as HTMLInputElement | null)?.click();
   });
 
-  document.getElementById('avatar-file-input')?.addEventListener('change', (e) => {
+  document.getElementById('avatar-file-input')?.addEventListener('change', async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        state.avatarDataUrl = reader.result;
-        try {
-          localStorage.setItem(AVATAR_STORAGE_KEY, reader.result);
-        } catch {
-          // Ignore quota limits
-        }
-        setBanner('ok', 'Profile picture updated for Lematinho.');
-        render();
+    try {
+      const compressed = await compressAvatarFile(file);
+      state.avatarDataUrl = compressed;
+      await persistAvatarLocally(compressed);
+      if (state.session.accessToken) {
+        await CompanionApi.saveProfile(state.session.apiBaseUrl, state.session.accessToken, {
+          display_name: PROFILE_NAME,
+          avatar_data_url: compressed,
+        }).catch(() => undefined);
       }
-    };
-    reader.readAsDataURL(file);
+      setBanner('ok', 'Profile picture saved permanently for Lematinho.');
+      render();
+    } catch {
+      setBanner('error', 'Could not process image file. Please try another photo.');
+      render();
+    }
   });
 
   const toggleTheme = () => {
@@ -2293,6 +2412,14 @@ function render() {
 }
 
 render();
+if (!state.avatarDataUrl) {
+  void idbLoadAvatar().then((saved) => {
+    if (saved && !state.avatarDataUrl) {
+      state.avatarDataUrl = saved;
+      render();
+    }
+  });
+}
 if (state.session.accessToken) {
   void refreshAll();
 }

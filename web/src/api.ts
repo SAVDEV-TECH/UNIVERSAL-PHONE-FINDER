@@ -217,6 +217,20 @@ export const CompanionApi = {
   listEvents: (baseUrl: string, token: string) =>
     apiJson<{ events: DeviceEvent[] }>(baseUrl, '/v1/events', { token }),
 
+  getProfile: (baseUrl: string, token: string) =>
+    apiJson<{ display_name: string; avatar_data_url: string | null }>(baseUrl, '/v1/profile', { token }),
+
+  saveProfile: (
+    baseUrl: string,
+    token: string,
+    payload: { display_name?: string; avatar_data_url?: string | null },
+  ) =>
+    apiJson<{ display_name: string; avatar_data_url: string | null }>(baseUrl, '/v1/profile', {
+      method: 'PUT',
+      token,
+      body: payload,
+    }),
+
   exportPrivacy: (baseUrl: string, token: string) =>
     apiJson<Record<string, unknown>>(baseUrl, '/v1/privacy/export', { token }),
 

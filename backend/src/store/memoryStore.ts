@@ -58,6 +58,21 @@ export class MemoryRepository implements Repository {
     return u ? { ...u } : null;
   }
 
+  async updateUserProfile(
+    userId: string,
+    patch: { displayName?: string; avatarDataUrl?: string | null },
+  ): Promise<User | null> {
+    const u = this.users.get(userId);
+    if (!u) return null;
+    const updated: User = {
+      ...u,
+      display_name: patch.displayName !== undefined ? patch.displayName : u.display_name,
+      avatar_data_url: patch.avatarDataUrl !== undefined ? patch.avatarDataUrl : u.avatar_data_url,
+    };
+    this.users.set(userId, updated);
+    return { ...updated };
+  }
+
   async deleteUserAndData(userId: string): Promise<void> {
     const userDeviceIds = new Set<string>();
     for (const [id, d] of this.devices.entries()) {

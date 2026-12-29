@@ -55,6 +55,10 @@ export interface Repository {
   createUser(emailOrPhone: string, passwordHash: string, nowIso: string): Promise<User>;
   findUserByEmailOrPhone(emailOrPhone: string): Promise<User | null>;
   findUserById(id: string): Promise<User | null>;
+  updateUserProfile(
+    userId: string,
+    patch: { displayName?: string; avatarDataUrl?: string | null },
+  ): Promise<User | null>;
   deleteUserAndData(userId: string): Promise<void>;
 
   // Devices
