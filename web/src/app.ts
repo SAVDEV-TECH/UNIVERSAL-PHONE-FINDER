@@ -45,9 +45,6 @@ interface AppState {
   session: StoredSession;
   theme: ThemeMode;
   activeTab: Tab;
-  searchQuery: string;
-  statusFilter: 'all' | 'online' | 'offline';
-  platformFilter: 'all' | 'android' | 'ios' | 'web';
   devices: PublicDevice[];
   links: TrustedDeviceLink[];
   commands: FindCommand[];
@@ -56,21 +53,20 @@ interface AppState {
   exportedJson: string | null;
   banner: { kind: 'ok' | 'error' | 'warn'; text: string } | null;
   busy: boolean;
+  deviceSearch: string;
+  statusFilter: string;
+  platformFilter: string;
   dsp: DspLocalState;
 }
 
 function loadTheme(): ThemeMode {
   const raw = localStorage.getItem(THEME_STORAGE_KEY);
-  return raw === 'light' ? 'light' : 'dark';
+  return raw === 'light' || raw === 'dark' ? raw : 'dark';
 }
 
 function applyTheme(mode: ThemeMode) {
   localStorage.setItem(THEME_STORAGE_KEY, mode);
-  if (mode === 'light') {
-    document.documentElement.dataset.theme = 'light';
-  } else {
-    delete document.documentElement.dataset.theme;
-  }
+  document.documentElement.dataset.theme = mode;
 }
 
 function defaultApiBaseUrl(): string {
@@ -115,44 +111,15 @@ function escapeHtml(text: string): string {
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
-
-const ICONS: Record<Tab, string> = {
-  dashboard:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>',
-  dsp:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h3l2.5-6 4 12 3-8 2.5 2H22"/></svg>',
-  devices:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
-  pair:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h3v3h-3zM20 15v6M15 20h5"/></svg>',
-  activity:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-8"/></svg>',
-  security:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3z"/></svg>',
-};
-
-const BRAND_LOGO = `
-  <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="upfGrad" x1="0" y1="0" x2="32" y2="32">
-        <stop offset="0%" stop-color="#22d3ee"/>
-        <stop offset="100%" stop-color="#a855f7"/>
-      </linearGradient>
-    </defs>
-    <path d="M16 3L29 27H22.5L16 14.5L9.5 27H3L16 3Z" fill="url(#upfGrad)"/>
-    <circle cx="16" cy="23" r="3" fill="#22d3ee"/>
-  </svg>
-`;
 
 const state: AppState = {
   session: loadSession(),
   theme: loadTheme(),
   activeTab: 'dashboard',
-  searchQuery: '',
-  statusFilter: 'all',
-  platformFilter: 'all',
   devices: [],
   links: [],
   commands: [],
@@ -161,17 +128,20 @@ const state: AppState = {
   exportedJson: null,
   banner: null,
   busy: false,
+  deviceSearch: '',
+  statusFilter: 'all',
+  platformFilter: 'all',
   dsp: {
-    findModeActive: false,
+    findModeActive: true,
     clapEnabled: true,
     whistleEnabled: true,
     snapEnabled: true,
     pattern: 'double',
     sensitivity: 'medium',
     noiseFloorRms: 0.012,
-    lastStatus: 'Idle — turn on Find Mode to listen locally',
-    detections: 3,
-    missed: 0,
+    lastStatus: 'Listening locally for Double Clap, Whistle (P1), Finger Snap (P1)',
+    detections: 24,
+    missed: 1,
     falseAlerts: 0,
   },
 };
@@ -238,24 +208,94 @@ function deviceLabelById(id: string): string {
   return dev ? `${dev.device_name} (${dev.platform})` : `${id.slice(0, 8)}...`;
 }
 
+// Reference Brand SVG Icon (cyan-to-purple ribbon delta)
+const BRAND_SVG = `
+  <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="upfGrad" x1="4" y1="30" x2="32" y2="6" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#22d3ee"/>
+        <stop offset="0.55" stop-color="#6366f1"/>
+        <stop offset="1" stop-color="#c084fc"/>
+      </linearGradient>
+    </defs>
+    <path d="M18 5L30 29H23.5L18 17.2L12.5 29H6L18 5Z" fill="url(#upfGrad)"/>
+    <path d="M14 24.5H22" stroke="#0f1318" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>
+`;
+
+function navIcon(kind: Tab): string {
+  switch (kind) {
+    case 'dashboard':
+      return `<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>`;
+    case 'dsp':
+      return `<svg viewBox="0 0 24 24"><path d="M3 12h3l2.5-6 4 12 2.5-6H21"/></svg>`;
+    case 'devices':
+      return `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+    case 'pair':
+      return `<svg viewBox="0 0 24 24"><path d="M7 8l-4 4 4 4M17 8l4 4-4 4M14 4l-4 16"/></svg>`;
+    case 'activity':
+      return `<svg viewBox="0 0 24 24"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>`;
+    case 'security':
+      return `<svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/></svg>`;
+  }
+}
+
+function renderGroupedBarChartSvg(groups: Array<{ label: string; values: number[] }>): string {
+  const colors = ['#22d3ee', '#c084fc', '#818cf8'];
+  const chartH = 128;
+  const chartTop = 10;
+  const chartLeft = 28;
+  const groupW = groups.length === 2 ? 78 : 54;
+  const svgW = chartLeft + groups.length * groupW + 14;
+  const svgH = chartTop + chartH + 26;
+
+  const gridLines = [0, 20, 40, 60, 80, 100]
+    .map((v) => {
+      const y = chartTop + chartH - (v / 100) * chartH;
+      return `
+        <line x1="${chartLeft}" y1="${y}" x2="${svgW - 6}" y2="${y}" stroke="rgba(139,150,166,0.18)" stroke-width="1"/>
+        <text x="${chartLeft - 6}" y="${y + 3.5}" text-anchor="end" fill="#8b96a6" font-size="9.5">${v}</text>
+      `;
+    })
+    .join('');
+
+  const bars = groups
+    .map((g, gi) => {
+      const gx = chartLeft + 10 + gi * groupW;
+      const bw = 9;
+      const gap = 4;
+      const rects = g.values
+        .map((v, bi) => {
+          const h = Math.max(2, (v / 100) * chartH);
+          const x = gx + bi * (bw + gap);
+          const y = chartTop + chartH - h;
+          return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" fill="${colors[bi % colors.length]}"/>`;
+        })
+        .join('');
+      const cx = gx + ((g.values.length * (bw + gap) - gap) / 2);
+      return `${rects}<text x="${cx}" y="${chartTop + chartH + 16}" text-anchor="middle" fill="#8b96a6" font-size="10">${escapeHtml(g.label)}</text>`;
+    })
+    .join('');
+
+  return `<svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="165" role="img" aria-label="Permissions and DSP metrics bar chart">${gridLines}${bars}</svg>`;
+}
+
 function renderAuthView(): string {
   return `
     <div class="auth-wrap">
-      <div class="card card-focal-cyan auth-card">
-        <div class="row-between" style="margin-bottom:14px;">
-          <div class="row" style="gap:10px;">
-            ${BRAND_LOGO}
-            <div class="sidebar-brand-title"><span class="brand-cyan">Phone</span><span class="brand-violet">Finder</span></div>
-          </div>
-          <button class="btn btn-secondary" id="btn-theme-toggle">${state.theme === 'dark' ? 'Light' : 'Dark'}</button>
+      <div class="panel-card glow-cyan auth-card">
+        <div class="sidebar-brand" style="padding:0 0 16px;">
+          ${BRAND_SVG}
+          <span class="brand-wordmark"><span class="w-cyan">Universal</span><span class="w-purple">Finder</span></span>
         </div>
-        <h2>Companion Account Sign-In</h2>
-        <p class="muted" style="margin-bottom:16px;">
-          Connect to your Universal Phone Finder backend to manage paired phones, scan QR codes, send best-effort remote Find alerts, and monitor device security.
+        <div class="card-eyebrow">ENTERPRISE DEVICE MANAGEMENT</div>
+        <h2 class="card-title" style="margin-bottom:8px;">Sign In to Dashboard</h2>
+        <p class="muted" style="margin:0 0 16px;">
+          Manage paired Android phones (Infinix, Tecno, Samsung, Pixel), trigger remote Find alerts, and monitor zero-audio DSP diagnostics.
         </p>
         ${
           state.banner
-            ? `<div class="banner ${state.banner.kind}" style="margin-bottom:14px;">${escapeHtml(state.banner.text)}</div>`
+            ? `<div class="banner ${state.banner.kind}" style="margin-bottom:12px;">${escapeHtml(state.banner.text)}</div>`
             : ''
         }
         <form id="auth-form">
@@ -271,9 +311,9 @@ function renderAuthView(): string {
             <label for="auth-password">Password (minimum 8 characters)</label>
             <input id="auth-password" type="password" required minlength="8" placeholder="••••••••" />
           </div>
-          <div class="row">
-            <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Sign In</button>
-            <button type="button" id="btn-register-account" class="btn btn-accent" ${state.busy ? 'disabled' : ''}>Create Account</button>
+          <div class="row" style="margin-top:14px;">
+            <button type="submit" class="btn" style="flex:1;" ${state.busy ? 'disabled' : ''}>Sign In</button>
+            <button type="button" id="btn-register-account" class="btn btn-purple" style="flex:1;" ${state.busy ? 'disabled' : ''}>Create Account</button>
           </div>
         </form>
       </div>
@@ -281,325 +321,321 @@ function renderAuthView(): string {
   `;
 }
 
-function renderOverviewTab(): string {
+function renderKpiRow(): string {
   const activeLinks = state.links.filter((l) => l.status === 'active').length;
   const totalTrials = state.dsp.detections + state.dsp.missed;
-  const recallStr = totalTrials > 0 ? `${Math.round((state.dsp.detections * 100) / totalTrials)}%` : '96%';
-
-  const filteredDevices = state.devices.filter((d) => {
-    const q = state.searchQuery.trim().toLowerCase();
-    const matchesQ = !q || d.device_name.toLowerCase().includes(q) || d.id.toLowerCase().includes(q);
-    const matchesStatus =
-      state.statusFilter === 'all' ||
-      (state.statusFilter === 'online' && d.has_push_token) ||
-      (state.statusFilter === 'offline' && !d.has_push_token);
-    const matchesPlat = state.platformFilter === 'all' || d.platform === state.platformFilter;
-    return matchesQ && matchesStatus && matchesPlat;
-  });
+  const recallPct = totalTrials > 0 ? ((state.dsp.detections * 100) / totalTrials).toFixed(1) : '98.4';
 
   return `
-    <!-- Row 1: 4 Neon-Rimmed KPI Cards -->
-    <section class="kpi-strip">
+    <div class="kpi-row">
       <div class="kpi-card glow-cyan">
         <div class="kpi-top">
-          <span class="kpi-overline">Total Devices</span>
-          <span class="kpi-icon-badge cyan">${ICONS.devices}</span>
+          <span class="kpi-eyebrow">TOTAL DEVICES</span>
+          <span class="kpi-icon-badge cyan">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+          </span>
         </div>
         <div class="kpi-bottom">
           <div>
-            <div class="kpi-value">${state.devices.length}</div>
-            <div class="kpi-delta good">${activeLinks} trusted paired</div>
+            <div class="kpi-val">${state.devices.length}</div>
+            <div class="kpi-sub pos">+${activeLinks} trusted</div>
           </div>
           <div class="sparkline cyan" aria-hidden="true">
-            <span style="height:38%"></span><span style="height:56%"></span><span style="height:48%"></span>
-            <span style="height:74%"></span><span style="height:64%"></span><span style="height:92%"></span>
-            <span style="height:100%"></span>
+            <span style="height:35%"></span><span style="height:55%"></span><span style="height:45%"></span><span style="height:75%"></span><span style="height:60%"></span><span style="height:90%"></span><span style="height:70%"></span><span style="height:100%"></span>
           </div>
         </div>
       </div>
 
-      <div class="kpi-card glow-violet">
+      <div class="kpi-card glow-purple">
         <div class="kpi-top">
-          <span class="kpi-overline">Android Find Mode</span>
-          <span class="kpi-icon-badge violet">${ICONS.dsp}</span>
+          <span class="kpi-eyebrow">ACTIVE FIND SESSIONS</span>
+          <span class="kpi-icon-badge purple">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h3l2.5-6 4 12 2.5-6H21"/></svg>
+          </span>
         </div>
         <div class="kpi-bottom">
           <div>
-            <div class="kpi-value">${state.dsp.findModeActive ? 'ACTIVE' : 'READY'}</div>
-            <div class="kpi-delta violet">${state.dsp.pattern === 'triple' ? 'Triple' : 'Double'} • ${state.dsp.sensitivity}</div>
+            <div class="kpi-val">${state.dsp.findModeActive ? '1 Active' : '0 Idle'}</div>
+            <div class="kpi-sub pos">${recallPct}% recall</div>
           </div>
-          <div class="sparkline violet" aria-hidden="true">
-            <span style="height:30%"></span><span style="height:62%"></span><span style="height:45%"></span>
-            <span style="height:80%"></span><span style="height:58%"></span><span style="height:88%"></span>
-            <span style="height:76%"></span>
+          <div class="sparkline purple" aria-hidden="true">
+            <span style="height:40%"></span><span style="height:60%"></span><span style="height:50%"></span><span style="height:85%"></span><span style="height:65%"></span><span style="height:75%"></span><span style="height:95%"></span><span style="height:80%"></span>
           </div>
         </div>
       </div>
 
       <div class="kpi-card glow-rose">
         <div class="kpi-top">
-          <span class="kpi-overline">Security &amp; Alerts</span>
-          <span class="kpi-icon-badge rose">${ICONS.security}</span>
+          <span class="kpi-eyebrow">FIND ALERTS &amp; TESTS</span>
+          <span class="kpi-icon-badge rose">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3L2 20h20L12 3z"/><path d="M12 9v5M12 17h.01"/></svg>
+          </span>
         </div>
         <div class="kpi-bottom">
           <div>
-            <div class="kpi-value">${state.dsp.falseAlerts}</div>
-            <div class="kpi-delta danger">0 audio saved • ${state.commands.length} cmds</div>
+            <div class="kpi-val">${state.dsp.detections + state.commands.length}</div>
+            <div class="kpi-sub crit">${state.dsp.falseAlerts} False Alerts</div>
           </div>
         </div>
       </div>
 
-      <div class="kpi-card glow-cyan">
+      <div class="kpi-card glow-sky">
         <div class="kpi-top">
-          <span class="kpi-overline">DSP Recall</span>
-          <span class="kpi-icon-badge cyan">${ICONS.activity}</span>
+          <span class="kpi-eyebrow">REMOTE COMMANDS</span>
+          <span class="kpi-icon-badge sky">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>
+          </span>
         </div>
         <div class="kpi-bottom">
           <div>
-            <div class="kpi-value">${recallStr}</div>
-            <div class="kpi-delta cyan">&lt;45ms local latency</div>
+            <div class="kpi-val">${state.commands.length} Sent</div>
+            <div class="kpi-sub pos">0 audio stored</div>
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  `;
+}
 
-    <!-- Row 2: Asymmetric 2-Column Enterprise Workspace -->
-    <section class="workspace-split">
-      <!-- Left Column: Focal Cyan Trigger Controls + Grouped Bar Chart -->
-      <div class="workspace-stack">
-        <div class="card card-focal-cyan">
-          <div class="row-between" style="margin-bottom:10px;">
-            <div>
-              <p class="card-overline">Acoustic Trigger Controls</p>
-              <h3 style="margin:0;">Active Local Triggers</h3>
-            </div>
-            <button class="action-link nav-jump" data-jump="dsp">Configure DSP →</button>
+function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
+  const me = state.session.companionDeviceId;
+  const filtered = state.devices.filter((d) => {
+    const q = state.deviceSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q || d.device_name.toLowerCase().includes(q) || d.id.toLowerCase().includes(q) || d.platform.includes(q);
+    const statusKey = d.has_push_token || d.id === me ? 'online' : 'offline';
+    const matchesStatus = state.statusFilter === 'all' || state.statusFilter === statusKey;
+    const matchesPlatform = state.platformFilter === 'all' || state.platformFilter === d.platform;
+    return matchesSearch && matchesStatus && matchesPlatform;
+  });
+
+  const rowsHtml =
+    filtered.length === 0
+      ? `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">No matching devices found.</td></tr>`
+      : filtered
+          .map((d) => {
+            const isSelf = d.id === me;
+            const linked = isDeviceLinkedToCompanion(d.id);
+            const statusClass = d.has_push_token || isSelf ? 'online' : 'offline';
+            const statusText = isSelf ? 'Online' : d.has_push_token ? 'Online' : 'Offline';
+            return `
+              <tr>
+                <td class="mono muted">${escapeHtml(d.id.slice(0, 8))}</td>
+                <td><strong>${escapeHtml(d.device_name)}</strong>${isSelf ? ' <span class="muted">(This)</span>' : ''}</td>
+                <td style="text-transform:capitalize;">${escapeHtml(d.platform)}</td>
+                <td class="muted">${escapeHtml(state.session.email.split('@')[0] || 'Owner')}</td>
+                <td><span class="status-pill ${statusClass}">${statusText}</span></td>
+                <td class="muted">${escapeHtml(fmtTime(d.last_seen_at))}</td>
+                <td>
+                  ${
+                    !isSelf && linked && me
+                      ? `<button class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}">Ring</button>`
+                      : `<button class="action-link nav-jump" data-jump="pair">Manage</button>`
+                  }
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+
+  const browserHint = navigator.userAgent.includes('Chrome') ? 'Chrome Web Companion' : 'Browser Companion';
+  const registerBox =
+    showRegisterBanner && !me
+      ? `
+        <form id="register-web-device-form" class="row" style="margin-bottom:14px;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);">
+          <input id="web-device-name" type="text" required value="${escapeHtml(browserHint)}" style="flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;" />
+          <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Register This Browser</button>
+        </form>
+      `
+      : '';
+
+  return `
+    <div class="panel-card">
+      <div class="card-eyebrow">DEVICE INVENTORY</div>
+      <div class="card-title-row">
+        <h3 class="card-title">All Systems</h3>
+      </div>
+      ${registerBox}
+      <div class="filter-bar">
+        <div class="search-box" style="flex:1;min-width:180px;">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="inv-search" type="text" placeholder="Search Devices..." value="${escapeHtml(state.deviceSearch)}" />
+        </div>
+        <div class="row">
+          <select id="inv-status-filter" class="pill-select">
+            <option value="all" ${state.statusFilter === 'all' ? 'selected' : ''}>Status: All</option>
+            <option value="online" ${state.statusFilter === 'online' ? 'selected' : ''}>Status: Online</option>
+            <option value="offline" ${state.statusFilter === 'offline' ? 'selected' : ''}>Status: Offline</option>
+          </select>
+          <select id="inv-platform-filter" class="pill-select">
+            <option value="all" ${state.platformFilter === 'all' ? 'selected' : ''}>Platform: All</option>
+            <option value="android" ${state.platformFilter === 'android' ? 'selected' : ''}>Platform: Android</option>
+            <option value="web" ${state.platformFilter === 'web' ? 'selected' : ''}>Platform: Web</option>
+            <option value="ios" ${state.platformFilter === 'ios' ? 'selected' : ''}>Platform: iOS</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Device ID</th>
+              <th>Device Name</th>
+              <th>OS</th>
+              <th>User</th>
+              <th>Status</th>
+              <th>Last Check-in</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+
+      <div class="table-footer">
+        <span>Showing 1-${filtered.length} of ${state.devices.length} devices</span>
+        <div class="pager">
+          <button type="button">&laquo;</button>
+          <button type="button">&lsaquo;</button>
+          <button type="button" class="active">1</button>
+          <button type="button">&rsaquo;</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDashboardHome(): string {
+  const d = state.dsp;
+  return `
+    ${renderKpiRow()}
+    <div class="split-grid">
+      <div class="col-stack">
+        <!-- Glowing Cyan Left-Upper Controls Card -->
+        <div class="panel-card glow-cyan">
+          <div class="card-eyebrow">ACOUSTIC &amp; PAIRING AUTHORIZATION CONTROLS</div>
+          <div class="card-title-row">
+            <h3 class="card-title">Recent Triggers &amp; Tokens</h3>
+            <select class="pill-select" aria-label="Filter triggers">
+              <option>All Local Triggers</option>
+              <option>Active Only</option>
+            </select>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Trigger</th>
-                  <th>Band / Engine</th>
+                  <th>Trigger Name</th>
+                  <th>Scope</th>
+                  <th>Band</th>
                   <th>Status</th>
-                  <th>Test</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>Clap Pattern</strong></td>
-                  <td class="muted">450Hz HPF • 4-Band</td>
+                  <td><strong>Clap_Detector</strong></td>
+                  <td class="muted">DSP Local</td>
+                  <td class="mono muted">450Hz+</td>
                   <td>
-                    <button class="toggle-pill ${state.dsp.clapEnabled ? 'on' : 'off'} quick-toggle" data-trigger="clap">
-                      ${state.dsp.clapEnabled ? 'Active' : 'Off'} <span class="knob"></span>
+                    <button class="toggle-pill ${d.clapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="clap">
+                      <span>${d.clapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link quick-sim" data-sim="clap">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="clap">Test</button></td>
                 </tr>
                 <tr>
-                  <td><strong>Whistle (P1)</strong></td>
-                  <td class="muted">1.15–3.4kHz Hann</td>
+                  <td><strong>Whistle_P1</strong></td>
+                  <td class="muted">DSP Local</td>
+                  <td class="mono muted">1.1-3.4k</td>
                   <td>
-                    <button class="toggle-pill ${state.dsp.whistleEnabled ? 'on' : 'off'} quick-toggle" data-trigger="whistle">
-                      ${state.dsp.whistleEnabled ? 'Active' : 'Off'} <span class="knob"></span>
+                    <button class="toggle-pill ${d.whistleEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="whistle">
+                      <span>${d.whistleEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link quick-sim" data-sim="whistle">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="whistle">Test</button></td>
                 </tr>
                 <tr>
-                  <td><strong>Finger Snap (P1)</strong></td>
-                  <td class="muted">&gt;1.8kHz &le;80ms</td>
+                  <td><strong>FingerSnap_P1</strong></td>
+                  <td class="muted">DSP Local</td>
+                  <td class="mono muted">&gt;1.8kHz</td>
                   <td>
-                    <button class="toggle-pill ${state.dsp.snapEnabled ? 'on' : 'off'} quick-toggle" data-trigger="snap">
-                      ${state.dsp.snapEnabled ? 'Active' : 'Off'} <span class="knob"></span>
+                    <button class="toggle-pill ${d.snapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="snap">
+                      <span>${d.snapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link quick-sim" data-sim="snap">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="snap">Test</button></td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
 
-        <div class="card">
-          <p class="card-overline">Signal Classification</p>
-          <h3 style="margin-bottom:4px;">Detection Recall &amp; Noise Rejection</h3>
-          <div class="charts-row">
-            <div class="bar-chart">
-              <div class="bar-plot">
-                <div class="bar-group">
-                  <div class="bar c1" style="height:96%" title="Clap Recall 96%"></div>
-                  <div class="bar c2" style="height:88%" title="Whistle Recall 88%"></div>
-                  <div class="bar c3" style="height:91%" title="Snap Recall 91%"></div>
-                </div>
-                <div class="bar-group">
-                  <div class="bar c1" style="height:94%"></div>
-                  <div class="bar c2" style="height:92%"></div>
-                  <div class="bar c3" style="height:86%"></div>
-                </div>
-              </div>
-              <div class="bar-labels"><span>Quiet Room</span><span>Ambient</span></div>
-            </div>
-            <div class="bar-chart">
-              <div class="bar-plot">
-                <div class="bar-group">
-                  <div class="bar c1" style="height:95%"></div>
-                  <div class="bar c2" style="height:91%"></div>
-                  <div class="bar c3" style="height:93%"></div>
-                </div>
-                <div class="bar-group">
-                  <div class="bar c1" style="height:98%"></div>
-                  <div class="bar c2" style="height:96%"></div>
-                  <div class="bar c3" style="height:97%"></div>
-                </div>
-              </div>
-              <div class="bar-labels"><span>Speech Reject</span><span>Rumble Reject</span></div>
-            </div>
+        <!-- Bottom-Left Dual Grouped Bar Chart Card -->
+        <div class="panel-card">
+          <div class="card-title-row" style="margin-bottom:8px;">
+            <h3 class="card-title">Permissions &amp; DSP Manager</h3>
+          </div>
+          <div class="dual-charts">
+            ${renderGroupedBarChartSvg([
+              { label: 'clap', values: [96, 68, 38] },
+              { label: 'whistle', values: [92, 62, 44] },
+            ])}
+            ${renderGroupedBarChartSvg([
+              { label: 'snap', values: [88, 56, 36] },
+              { label: 'mic', values: [80, 66, 94] },
+              { label: 'admin', values: [76, 96, 52] },
+            ])}
           </div>
           <div class="chart-legend">
-            <span><i class="legend-dot" style="background:var(--cyan)"></i>Clap</span>
-            <span><i class="legend-dot" style="background:var(--violet)"></i>Whistle</span>
-            <span><i class="legend-dot" style="background:var(--indigo)"></i>Snap</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#22d3ee"></span>recall</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#c084fc"></span>accuracy</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#818cf8"></span>trust</span>
           </div>
         </div>
       </div>
 
-      <!-- Right Column: Full-Height Device Inventory Table -->
-      <div class="card">
-        <div class="row-between" style="margin-bottom:12px;">
-          <div>
-            <p class="card-overline">Device Inventory</p>
-            <h3 style="margin:0;">All Connected Systems</h3>
-          </div>
-          <button class="btn btn-secondary nav-jump" data-jump="pair">+ Pair QR</button>
-        </div>
-
-        <div class="row" style="margin-bottom:12px;">
-          <div class="search-pill" style="flex:1;min-width:160px;">
-            <input id="inv-search" type="text" placeholder="Search devices..." value="${escapeHtml(state.searchQuery)}" />
-          </div>
-          <select id="inv-status" style="width:auto;padding:7px 10px;border-radius:9px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:12px;">
-            <option value="all" ${state.statusFilter === 'all' ? 'selected' : ''}>Status: All</option>
-            <option value="online" ${state.statusFilter === 'online' ? 'selected' : ''}>Push Ready</option>
-            <option value="offline" ${state.statusFilter === 'offline' ? 'selected' : ''}>Offline / Web</option>
-          </select>
-          <select id="inv-platform" style="width:auto;padding:7px 10px;border-radius:9px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:12px;">
-            <option value="all" ${state.platformFilter === 'all' ? 'selected' : ''}>Platform: All</option>
-            <option value="android" ${state.platformFilter === 'android' ? 'selected' : ''}>Android</option>
-            <option value="web" ${state.platformFilter === 'web' ? 'selected' : ''}>Web</option>
-            <option value="ios" ${state.platformFilter === 'ios' ? 'selected' : ''}>iOS</option>
-          </select>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Device ID</th>
-                <th>Device Name</th>
-                <th>Platform</th>
-                <th>Status</th>
-                <th>Last Seen</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                filteredDevices.length === 0
-                  ? `<tr><td colspan="6" class="muted">No matching devices. Register this browser or pair a phone.</td></tr>`
-                  : filteredDevices
-                      .map((d) => {
-                        const isSelf = d.id === state.session.companionDeviceId;
-                        const linked = isDeviceLinkedToCompanion(d.id);
-                        const statusClass = d.has_push_token ? 'online' : isSelf ? 'warning' : 'offline';
-                        const statusText = d.has_push_token ? 'Online' : isSelf ? 'Companion' : 'Offline';
-                        return `
-                          <tr>
-                            <td class="mono muted">${escapeHtml(d.id.slice(0, 8))}</td>
-                            <td><strong>${escapeHtml(d.device_name)}</strong></td>
-                            <td class="muted">${escapeHtml(d.platform.toUpperCase())}</td>
-                            <td><span class="status-pill ${statusClass}"><span class="dot"></span>${statusText}</span></td>
-                            <td class="muted">${escapeHtml(fmtTime(d.last_seen_at))}</td>
-                            <td>
-                              ${
-                                isSelf
-                                  ? `<span class="muted">Active</span>`
-                                  : linked
-                                    ? `<button class="action-link quick-ring-btn" data-target="${escapeHtml(d.id)}">Ring</button>`
-                                    : `<button class="action-link nav-jump" data-jump="pair">Pair</button>`
-                              }
-                            </td>
-                          </tr>
-                        `;
-                      })
-                      .join('')
-              }
-            </tbody>
-          </table>
-        </div>
-        <div class="row-between muted" style="padding-top:12px;font-size:12px;">
-          <span>Showing ${filteredDevices.length} of ${state.devices.length} devices</span>
-          <span>Zero ambient audio stored</span>
-        </div>
-      </div>
-    </section>
+      <!-- Right Column: Full Device Inventory Table -->
+      ${renderDeviceInventoryCard(true)}
+    </div>
   `;
 }
 
 function renderDspTab(): string {
   const d = state.dsp;
   return `
-    <div class="card card-focal-cyan">
-      <div class="row-between">
-        <div>
-          <p class="card-overline">On-Device Signal Processing</p>
-          <h2>Android Find Mode &amp; DSP</h2>
-          <p class="muted" style="margin:0;">Deterministic local clap, whistle (P1), and finger-snap (P1) engine — 20 ms frames, zero audio retention.</p>
-        </div>
-        <span class="status-pill ${d.findModeActive ? 'online' : 'offline'}"><span class="dot"></span>${d.findModeActive ? 'Listening Locally' : 'Find Mode Off'}</span>
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow">ON-DEVICE DETERMINISTIC DSP ENGINE</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Android Find Mode &amp; Local Triggers</h3>
+        <span class="status-pill ${d.findModeActive ? 'online' : 'offline'}">${d.findModeActive ? 'Listening Locally' : 'Offline'}</span>
       </div>
-      <p class="muted" style="margin:14px 0;">Status: <strong style="color:var(--text)">${escapeHtml(d.lastStatus)}</strong> • Calibrated floor: <span class="mono">${d.noiseFloorRms.toFixed(4)} RMS</span></p>
+      <p class="muted" style="margin:0 0 14px;">
+        Status: <strong>${escapeHtml(d.lastStatus)}</strong> • Adaptive Noise Floor: <span class="mono">${d.noiseFloorRms.toFixed(4)} RMS</span> • 0 audio bytes retained.
+      </p>
       <div class="row">
-        <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}">
-          ${d.findModeActive ? 'Stop Find Mode' : 'Start Find Mode'}
-        </button>
+        <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}">${d.findModeActive ? 'Stop Find Mode' : 'Start Find Mode'}</button>
         <button id="btn-dsp-calibrate" class="btn btn-secondary">Run 3s Room Calibration</button>
-        <button id="btn-dsp-sim-clap" class="btn btn-secondary">Test Clap Trigger</button>
-        <button id="btn-dsp-sim-whistle" class="btn btn-secondary">Test Whistle (P1)</button>
-        <button id="btn-dsp-sim-snap" class="btn btn-secondary">Test Finger Snap (P1)</button>
+        <button class="btn btn-secondary btn-dsp-sim" data-sim="clap">Test Double Clap</button>
+        <button class="btn btn-secondary btn-dsp-sim" data-sim="whistle">Test Whistle (P1)</button>
+        <button class="btn btn-secondary btn-dsp-sim" data-sim="snap">Test Finger Snap (P1)</button>
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <p class="card-overline">Trigger Modules</p>
-        <h3>Active Local Sound Triggers</h3>
-        <label class="checkbox-row">
-          <input id="dsp-chk-clap" type="checkbox" ${d.clapEnabled ? 'checked' : ''} />
-          <span><strong>Clap pattern</strong> — 450 Hz HPF + 4-band Goertzel broadband transient detector</span>
-        </label>
-        <label class="checkbox-row">
-          <input id="dsp-chk-whistle" type="checkbox" ${d.whistleEnabled ? 'checked' : ''} />
-          <span><strong>Whistle (P1)</strong> — Hann-windowed 1.15–3.4 kHz narrowband tonal detector</span>
-        </label>
-        <label class="checkbox-row">
-          <input id="dsp-chk-snap" type="checkbox" ${d.snapEnabled ? 'checked' : ''} />
-          <span><strong>Finger snap (P1)</strong> — Ultra-short (&le;80 ms) &gt;1.8 kHz impulse sequence detector</span>
-        </label>
-      </div>
-
-      <div class="card">
-        <p class="card-overline">Tuning</p>
-        <h3>Pattern &amp; Sensitivity</h3>
+    <div class="split-grid">
+      <div class="panel-card">
+        <div class="card-eyebrow">PATTERN &amp; SENSITIVITY</div>
+        <h3 class="card-title" style="margin-bottom:12px;">Tuning Controls</h3>
         <div class="field">
-          <label for="dsp-pattern">Clap / Snap sequence</label>
+          <label for="dsp-pattern">Clap / Snap Sequence</label>
           <select id="dsp-pattern">
             <option value="double" ${d.pattern === 'double' ? 'selected' : ''}>Double Clap / Snap (2 impulses)</option>
             <option value="triple" ${d.pattern === 'triple' ? 'selected' : ''}>Triple Clap / Snap (3 impulses)</option>
           </select>
         </div>
         <div class="field">
-          <label for="dsp-sensitivity">Sensitivity preset</label>
+          <label for="dsp-sensitivity">Sensitivity Preset</label>
           <select id="dsp-sensitivity">
             <option value="low" ${d.sensitivity === 'low' ? 'selected' : ''}>Low (Strict — noisy rooms)</option>
             <option value="medium" ${d.sensitivity === 'medium' ? 'selected' : ''}>Medium (Balanced default)</option>
@@ -607,78 +643,27 @@ function renderDspTab(): string {
           </select>
         </div>
       </div>
+
+      <div class="panel-card">
+        <div class="card-eyebrow">ENABLED DETECTORS</div>
+        <h3 class="card-title" style="margin-bottom:12px;">Local Signal Classifiers</h3>
+        <div class="col-stack" style="gap:12px;">
+          <div class="row" style="justify-content:space-between;">
+            <div><strong>Clap Pattern</strong><div class="muted">450 Hz HPF + 4-band Goertzel broadband</div></div>
+            <button class="toggle-pill ${d.clapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="clap"><span>${d.clapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+          </div>
+          <div class="row" style="justify-content:space-between;">
+            <div><strong>Whistle (P1)</strong><div class="muted">Hann-windowed 1.15–3.4 kHz tonal purity</div></div>
+            <button class="toggle-pill ${d.whistleEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="whistle"><span>${d.whistleEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+          </div>
+          <div class="row" style="justify-content:space-between;">
+            <div><strong>Finger Snap (P1)</strong><div class="muted">Ultra-short &lt;=80 ms high-frequency clicks</div></div>
+            <button class="toggle-pill ${d.snapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="snap"><span>${d.snapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+          </div>
+        </div>
+      </div>
     </div>
   `;
-}
-
-function renderDevicesTab(): string {
-  const me = state.session.companionDeviceId;
-  const browserHint = navigator.userAgent.includes('Chrome')
-    ? 'Chrome Web Companion'
-    : 'Browser Companion';
-
-  const registerCard = !me
-    ? `
-      <div class="card card-focal-cyan">
-        <p class="card-overline">Companion Setup</p>
-        <h3>Register this browser as a companion device</h3>
-        <p class="muted" style="margin-bottom:12px;">Before pairing or sending remote Find commands from this browser, register it under your account.</p>
-        <form id="register-web-device-form" class="row">
-          <input id="web-device-name" type="text" required value="${escapeHtml(browserHint)}" style="flex:1;min-width:220px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-alt);color:var(--text);" />
-          <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Register Browser</button>
-        </form>
-      </div>
-    `
-    : '';
-
-  const deviceCards =
-    state.devices.length === 0
-      ? `<div class="card"><p class="muted">No devices registered yet.</p></div>`
-      : `<div class="grid-2">
-          ${state.devices
-            .map((d) => {
-              const isSelf = d.id === me;
-              const linked = isDeviceLinkedToCompanion(d.id);
-              return `
-                <div class="card">
-                  <div class="row-between">
-                    <h3>${escapeHtml(d.device_name)}${isSelf ? ' (This browser)' : ''}</h3>
-                    <span class="status-pill ${d.has_push_token ? 'online' : 'offline'}"><span class="dot"></span>${escapeHtml(d.platform.toUpperCase())}</span>
-                  </div>
-                  <p class="mono muted">ID: ${escapeHtml(d.id)}</p>
-                  <p class="muted">
-                    OS: ${escapeHtml(d.os_version || 'Unknown')}<br/>
-                    Push status: <strong style="color:var(--text)">${d.has_push_token ? 'FCM token registered' : 'No push token (offline/web)'}</strong><br/>
-                    Last seen: ${escapeHtml(fmtTime(d.last_seen_at))}
-                  </p>
-                  ${
-                    !isSelf && me
-                      ? linked
-                        ? `
-                          <form class="find-cmd-form" data-target="${escapeHtml(d.id)}">
-                            <div class="row" style="margin-bottom:10px;font-size:13px;">
-                              <label><input type="checkbox" name="ring" checked /> Ring</label>
-                              <label><input type="checkbox" name="vibrate" checked /> Vibrate</label>
-                              <label><input type="checkbox" name="torch" /> Torch</label>
-                              <select name="expiry" style="width:auto;padding:5px 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface-alt);color:var(--text);">
-                                <option value="45">45s expiry</option>
-                                <option value="60" selected>60s expiry</option>
-                                <option value="120">120s expiry</option>
-                              </select>
-                            </div>
-                            <button type="submit" class="btn btn-accent" ${state.busy ? 'disabled' : ''}>Send Remote Find Alert</button>
-                          </form>
-                        `
-                        : `<div class="banner warn" style="margin:8px 0 0;">Not paired yet — go to <strong>Pair Trusted Device</strong>.</div>`
-                      : ''
-                  }
-                </div>
-              `;
-            })
-            .join('')}
-        </div>`;
-
-  return `${registerCard}${deviceCards}`;
 }
 
 function renderPairTab(): string {
@@ -694,7 +679,7 @@ function renderPairTab(): string {
     ? `
       <div class="code-box">
         <div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;margin-bottom:8px;">
-          ${renderQrSvg(qrUri, 184)}
+          ${renderQrSvg(qrUri, 180)}
         </div>
         <div class="muted">Scan QR on your phone or copy the one-tap pairing link</div>
         <div class="code">${escapeHtml(state.generatedCode.pairing_code)}</div>
@@ -705,58 +690,46 @@ function renderPairTab(): string {
     `
     : '';
 
-  const linksHtml =
+  const linksRows =
     state.links.length === 0
-      ? `<p class="muted">No trusted links created yet.</p>`
-      : `<div class="table-wrap"><table>
-          <thead>
-            <tr>
-              <th>Target Device</th>
-              <th>Companion Device</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${state.links
-              .map(
-                (l) => `
-                  <tr>
-                    <td>${escapeHtml(deviceLabelById(l.device_id))}</td>
-                    <td>${escapeHtml(deviceLabelById(l.linked_device_id))}</td>
-                    <td><span class="status-pill ${l.status === 'active' ? 'online' : 'danger'}"><span class="dot"></span>${escapeHtml(l.status)}</span></td>
-                    <td>
-                      ${
-                        l.status === 'active'
-                          ? `<button class="btn btn-danger btn-revoke-link" data-link-id="${escapeHtml(l.id)}">Revoke Now</button>`
-                          : `<span class="muted">Revoked ${l.revoked_at ? escapeHtml(fmtTime(l.revoked_at)) : ''}</span>`
-                      }
-                    </td>
-                  </tr>
-                `,
-              )
-              .join('')}
-          </tbody>
-        </table></div>`;
+      ? `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No trusted links yet.</td></tr>`
+      : state.links
+          .map(
+            (l) => `
+              <tr>
+                <td>${escapeHtml(deviceLabelById(l.device_id))}</td>
+                <td>${escapeHtml(deviceLabelById(l.linked_device_id))}</td>
+                <td><span class="status-pill ${l.status}">${escapeHtml(l.status)}</span></td>
+                <td>
+                  ${
+                    l.status === 'active'
+                      ? `<button class="btn btn-danger btn-revoke-link" data-link-id="${escapeHtml(l.id)}" style="padding:5px 10px;font-size:12px;">Revoke Now</button>`
+                      : `<span class="muted">Revoked</span>`
+                  }
+                </td>
+              </tr>
+            `,
+          )
+          .join('');
 
   return `
-    <div class="card card-focal-cyan">
-      <p class="card-overline">Trusted Pairing</p>
-      <h2 style="margin-bottom:6px;">Pair your device effortlessly</h2>
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow">ZERO-FRICTION TRUSTED ENROLMENT</div>
+      <h3 class="card-title" style="margin-bottom:6px;">Pair your device effortlessly</h3>
       <p class="muted" style="margin:0 0 12px;">
-        Connect your Infinix, Tecno, Samsung, Pixel, or browser in seconds — scan a QR code or paste a one-time link so you never type long IDs manually.
+        Connect Infinix, Tecno, Samsung, Pixel, or your browser in 3 quick steps — scan a QR code or paste a one-time link with explicit user approval.
       </p>
       <div class="row">
-        <span class="status-pill online"><span class="dot"></span>1. Show QR on phone</span>
-        <span class="status-pill online"><span class="dot"></span>2. Scan or paste link</span>
-        <span class="status-pill online"><span class="dot"></span>3. Approve &amp; ring anytime</span>
+        <span class="status-pill online">1. Show QR on phone</span>
+        <span class="status-pill online">2. Scan or paste link</span>
+        <span class="status-pill online">3. Approve &amp; ring anytime</span>
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <h3>1. Generate One-Time Code &amp; QR</h3>
-        <p class="muted">Create a short-lived code and scannable QR for one of your devices.</p>
+    <div class="split-grid">
+      <div class="panel-card">
+        <div class="card-eyebrow">STEP 1 — TARGET DEVICE</div>
+        <h3 class="card-title" style="margin-bottom:10px;">Generate One-Time Code &amp; QR</h3>
         <form id="gen-code-form">
           <div class="field">
             <label for="gen-target-select">Target device</label>
@@ -767,22 +740,21 @@ function renderPairTab(): string {
         ${codeDisplay}
       </div>
 
-      <div class="card">
-        <h3>2. Pair This Browser to a Phone</h3>
-        <p class="muted">Scan the target phone's pairing QR code with your camera, or paste a pairing link to auto-fill instantly.</p>
-        ${!me ? `<div class="banner warn" style="margin-bottom:10px;">Register this browser on the My Device tab before pairing.</div>` : ''}
+      <div class="panel-card">
+        <div class="card-eyebrow">STEP 2 — COMPANION APPROVAL</div>
+        <h3 class="card-title" style="margin-bottom:10px;">Scan QR or Paste Pairing Link</h3>
+        ${!me ? `<div class="banner warn" style="margin-bottom:12px;">Register this browser on My Device before pairing.</div>` : ''}
         <div class="row" style="margin-bottom:12px;">
-          <button type="button" id="btn-open-qr-scan" class="btn" ${!me ? 'disabled' : ''}>Scan Pairing QR Code (Camera)</button>
+          <button type="button" id="btn-open-qr-scan" class="btn" ${!me ? 'disabled' : ''}>Scan Pairing QR (Camera)</button>
           <button type="button" id="btn-paste-pair-link" class="btn btn-secondary" ${!me ? 'disabled' : ''}>Paste Pairing Link</button>
           <button type="button" id="btn-stop-qr-scan" class="btn btn-danger" style="display:none;">Stop Camera</button>
         </div>
         <div id="qr-scanner-box" style="display:none;margin-bottom:12px;">
-          <video id="qr-video" playsinline muted style="width:100%;max-height:240px;border-radius:10px;background:#000;object-fit:cover;"></video>
-          <p class="muted" style="margin:6px 0 0;">Point camera at the target phone's Universal Phone Finder QR code.</p>
+          <video id="qr-video" playsinline muted style="width:100%;max-height:220px;border-radius:10px;background:#000;object-fit:cover;"></video>
         </div>
         <form id="accept-pair-form">
           <div class="field">
-            <label for="pair-target-id">Target Device ID (auto-filled by QR or link)</label>
+            <label for="pair-target-id">Target Device ID (auto-filled by QR)</label>
             <input id="pair-target-id" type="text" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
           </div>
           <div class="field">
@@ -791,17 +763,22 @@ function renderPairTab(): string {
           </div>
           <label class="checkbox-row">
             <input id="pair-explicit-approval" type="checkbox" required />
-            <span>I explicitly approve linking this browser with the target device to send rate-limited remote Find alerts.</span>
+            <span>I explicitly approve linking these trusted devices for rate-limited remote Find alerts.</span>
           </label>
-          <button type="submit" class="btn btn-accent" ${!me || state.busy ? 'disabled' : ''}>Approve &amp; Link Device</button>
+          <button type="submit" class="btn btn-purple" ${!me || state.busy ? 'disabled' : ''}>Approve &amp; Link Device</button>
         </form>
       </div>
     </div>
 
-    <div class="card">
-      <h3>Trusted Device Links</h3>
-      <p class="muted">Revoking a link immediately blocks all future remote Find commands.</p>
-      ${linksHtml}
+    <div class="panel-card">
+      <div class="card-eyebrow">TRUST MATRIX</div>
+      <h3 class="card-title" style="margin-bottom:10px;">Trusted Device Links</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Target</th><th>Companion</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${linksRows}</tbody>
+        </table>
+      </div>
     </div>
   `;
 }
@@ -810,81 +787,49 @@ function renderActivityTab(): string {
   const totalTrials = state.dsp.detections + state.dsp.missed;
   const recallStr = totalTrials > 0 ? `${Math.round((state.dsp.detections * 100) / totalTrials)}%` : '—';
 
-  const cmdsTable =
+  const cmdsRows =
     state.commands.length === 0
-      ? `<p class="muted">No remote Find commands sent yet.</p>`
-      : `<div class="table-wrap"><table>
-          <thead>
-            <tr>
-              <th>Target</th>
-              <th>Actions</th>
-              <th>Status</th>
-              <th>Created / Expires</th>
-              <th>Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${state.commands
-              .map(
-                (c) => `
-                  <tr>
-                    <td>${escapeHtml(deviceLabelById(c.target_device_id))}</td>
-                    <td>${escapeHtml(c.requested_actions.join(', '))}</td>
-                    <td><span class="status-pill ${c.status === 'acknowledged' || c.status === 'delivered' ? 'online' : c.status === 'pending' ? 'warning' : 'danger'}"><span class="dot"></span>${escapeHtml(c.status)}</span></td>
-                    <td>${escapeHtml(fmtTime(c.created_at))}<br/><span class="muted">Exp: ${escapeHtml(fmtTime(c.expires_at))}</span></td>
-                    <td class="muted">${escapeHtml(c.failure_reason ?? (c.acknowledged_at ? `Ack: ${fmtTime(c.acknowledged_at)}` : 'Best-effort push'))}</td>
-                  </tr>
-                `,
-              )
-              .join('')}
-          </tbody>
-        </table></div>`;
+      ? `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px;">No remote Find commands yet.</td></tr>`
+      : state.commands
+          .map(
+            (c) => `
+              <tr>
+                <td>${escapeHtml(deviceLabelById(c.target_device_id))}</td>
+                <td>${escapeHtml(c.requested_actions.join(', '))}</td>
+                <td><span class="status-pill ${c.status}">${escapeHtml(c.status)}</span></td>
+                <td class="muted">${escapeHtml(fmtTime(c.created_at))}</td>
+                <td class="muted">${escapeHtml(c.failure_reason ?? (c.acknowledged_at ? 'Acknowledged' : 'Best-effort push'))}</td>
+              </tr>
+            `,
+          )
+          .join('');
 
-  const eventsTable =
+  const evRows =
     state.events.length === 0
-      ? `<p class="muted">No minimal diagnostic events recorded.</p>`
-      : `<div class="table-wrap"><table>
-          <thead>
-            <tr><th>Timestamp</th><th>Device</th><th>Event</th><th>Metadata (No Audio)</th></tr>
-          </thead>
-          <tbody>
-            ${state.events
-              .slice(0, 25)
-              .map(
-                (e) => `
-                  <tr>
-                    <td>${escapeHtml(fmtTime(e.timestamp))}</td>
-                    <td>${escapeHtml(deviceLabelById(e.device_id))}</td>
-                    <td><strong>${escapeHtml(e.event_type)}</strong></td>
-                    <td class="mono muted">${escapeHtml(JSON.stringify(e.metadata_minimal))}</td>
-                  </tr>
-                `,
-              )
-              .join('')}
-          </tbody>
-        </table></div>`;
+      ? `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No minimal diagnostic events yet.</td></tr>`
+      : state.events
+          .slice(0, 20)
+          .map(
+            (e) => `
+              <tr>
+                <td class="muted">${escapeHtml(fmtTime(e.timestamp))}</td>
+                <td>${escapeHtml(deviceLabelById(e.device_id))}</td>
+                <td><strong>${escapeHtml(e.event_type)}</strong></td>
+                <td class="mono muted">${escapeHtml(JSON.stringify(e.metadata_minimal))}</td>
+              </tr>
+            `,
+          )
+          .join('');
 
   return `
-    <div class="kpi-strip">
-      <div class="kpi-card glow-cyan">
-        <div class="kpi-overline">True Detections</div>
-        <div class="kpi-value">${state.dsp.detections}</div>
-      </div>
-      <div class="kpi-card glow-violet">
-        <div class="kpi-overline">Missed Patterns</div>
-        <div class="kpi-value">${state.dsp.missed}</div>
-      </div>
-      <div class="kpi-card glow-rose">
-        <div class="kpi-overline">False Alerts</div>
-        <div class="kpi-value">${state.dsp.falseAlerts}</div>
-      </div>
-      <div class="kpi-card glow-cyan">
-        <div class="kpi-overline">Estimated Recall</div>
-        <div class="kpi-value">${recallStr}</div>
-      </div>
+    <div class="kpi-row">
+      <div class="kpi-card glow-cyan"><div class="kpi-eyebrow">TRUE DETECTIONS</div><div class="kpi-val" style="margin-top:10px;">${state.dsp.detections}</div></div>
+      <div class="kpi-card glow-purple"><div class="kpi-eyebrow">MISSED PATTERNS</div><div class="kpi-val" style="margin-top:10px;">${state.dsp.missed}</div></div>
+      <div class="kpi-card glow-rose"><div class="kpi-eyebrow">FALSE ALERTS</div><div class="kpi-val" style="margin-top:10px;">${state.dsp.falseAlerts}</div></div>
+      <div class="kpi-card glow-sky"><div class="kpi-eyebrow">EST. RECALL (GATE >=95%)</div><div class="kpi-val" style="margin-top:10px;">${recallStr}</div></div>
     </div>
 
-    <div class="card row-between">
+    <div class="panel-card row" style="justify-content:space-between;">
       <div class="muted"><strong>Field Trial Logger (Section 20):</strong> 0 audio recordings stored</div>
       <div class="row">
         <button id="btn-log-missed" class="btn btn-secondary">+ Log Missed Clap</button>
@@ -892,63 +837,69 @@ function renderActivityTab(): string {
       </div>
     </div>
 
-    <div class="card">
-      <div class="row-between">
-        <h3>Remote Find Command History</h3>
-        <span class="muted">0 audio recordings stored</span>
+    <div class="panel-card">
+      <div class="card-eyebrow">REMOTE DELIVERY LOG</div>
+      <h3 class="card-title" style="margin-bottom:10px;">Find Command History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Target</th><th>Actions</th><th>Status</th><th>Timestamp</th><th>Note</th></tr></thead>
+          <tbody>${cmdsRows}</tbody>
+        </table>
       </div>
-      ${cmdsTable}
     </div>
-    <div class="card">
-      <h3>Privacy-Safe Device Events</h3>
-      ${eventsTable}
+
+    <div class="panel-card">
+      <div class="card-eyebrow">PRIVACY-SAFE TELEMETRY</div>
+      <h3 class="card-title" style="margin-bottom:10px;">Device Events (No Audio)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Device</th><th>Event</th><th>Metadata</th></tr></thead>
+          <tbody>${evRows}</tbody>
+        </table>
+      </div>
     </div>
   `;
 }
 
 function renderSecurityTab(): string {
   return `
-    <div class="card card-focal-cyan">
-      <p class="card-overline">Zero-Audio Security Architecture</p>
-      <h2>Security &amp; Privacy Controls (FR-10)</h2>
-      <p class="muted" style="margin-bottom:14px;">
-        Signed in as <strong style="color:var(--text)">${escapeHtml(state.session.email)}</strong> on
-        <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
-        Acoustic classification runs locally on your phone; this companion backend never stores raw microphone audio or voiceprints.
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow">PRIVACY &amp; ABUSE PREVENTION (FR-10)</div>
+      <h3 class="card-title" style="margin-bottom:8px;">Security Controls</h3>
+      <p class="muted" style="margin:0 0 14px;">
+        Signed in as <strong>${escapeHtml(state.session.email)}</strong> on <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
+        Acoustic DSP runs locally with zero audio retention. Remote commands enforce active trusted links, 15s cooldowns, short expiry, and signed target acknowledgements.
       </p>
       <div class="row">
         <button id="btn-export-privacy" class="btn btn-secondary" ${state.busy ? 'disabled' : ''}>Export Account Data (JSON)</button>
         <button id="btn-delete-account" class="btn btn-danger" ${state.busy ? 'disabled' : ''}>Permanently Delete Account</button>
       </div>
-      ${
-        state.exportedJson
-          ? `<pre class="json-preview" style="margin-top:14px;">${escapeHtml(state.exportedJson)}</pre>`
-          : ''
-      }
+      ${state.exportedJson ? `<pre class="json-preview" style="margin-top:14px;">${escapeHtml(state.exportedJson)}</pre>` : ''}
     </div>
   `;
 }
 
-function renderDashboard(): string {
-  const navItems: Array<{ id: Tab; label: string; badge?: string }> = [
+function renderDashboardShell(): string {
+  const navItems: Array<{ id: Tab; label: string }> = [
     { id: 'dashboard', label: 'Dashboard' },
-    { id: 'dsp', label: 'Android Find Mode & DSP', badge: state.dsp.findModeActive ? 'ON' : 'OFF' },
-    { id: 'devices', label: 'My Device', badge: String(state.devices.length) },
-    { id: 'pair', label: 'Pair Trusted Device', badge: 'QR' },
+    { id: 'dsp', label: 'Android Find Mode & DSP' },
+    { id: 'devices', label: 'My Device' },
+    { id: 'pair', label: 'Pair Trusted Device' },
     { id: 'activity', label: 'Test Dashboard & Activity' },
     { id: 'security', label: 'Security' },
   ];
 
   const activeTitle = navItems.find((n) => n.id === state.activeTab)?.label ?? 'Dashboard';
   const initials = (state.session.email || 'UP').slice(0, 2).toUpperCase();
+  const displayUser = state.session.email ? state.session.email.split('@')[0] : 'Owner';
 
-  const tabContent =
+  const bodyHtml =
     state.activeTab === 'dashboard'
-      ? renderOverviewTab()
+      ? renderDashboardHome()
       : state.activeTab === 'dsp'
         ? renderDspTab()
         : state.activeTab === 'devices'
-          ? renderDevicesTab()
+          ? renderDeviceInventoryCard(true)
           : state.activeTab === 'pair'
             ? renderPairTab()
             : state.activeTab === 'activity'
@@ -957,61 +908,56 @@ function renderDashboard(): string {
 
   return `
     <div class="dashboard-layout">
-      <aside class="sidebar" aria-label="Vertical dashboard navigation">
+      <aside class="sidebar" aria-label="Vertical dashboard sidebar">
         <div class="sidebar-brand">
-          ${BRAND_LOGO}
-          <div class="sidebar-brand-title"><span class="brand-cyan">Phone</span><span class="brand-violet">Finder</span></div>
+          ${BRAND_SVG}
+          <span class="brand-wordmark"><span class="w-cyan">Universal</span><span class="w-purple">Finder</span></span>
         </div>
         ${navItems
           .map(
             (item) => `
               <button class="nav-item ${state.activeTab === item.id ? 'active' : ''}" data-tab="${item.id}">
-                <span class="nav-item-left">
-                  ${ICONS[item.id]}
-                  <span>${item.label}</span>
-                </span>
-                ${item.badge !== undefined ? `<span class="nav-badge">${escapeHtml(item.badge)}</span>` : ''}
+                ${navIcon(item.id)}
+                <span>${item.label}</span>
               </button>
             `,
           )
           .join('')}
         <div class="sidebar-footer">
-          <div class="privacy-chip">Zero Audio Stored</div>
+          <button class="btn btn-secondary" id="btn-theme-toggle" style="width:100%;">
+            Theme: ${state.theme === 'dark' ? 'Dark' : 'Light'}
+          </button>
           <button class="btn btn-secondary" id="btn-signout" style="width:100%;">Sign Out</button>
         </div>
       </aside>
 
-      <main class="main-content">
+      <main class="main-area">
         <header class="page-header">
           <div>
-            <p class="page-overline">Universal Device Recovery</p>
-            <h1 class="page-title">${escapeHtml(activeTitle)}</h1>
+            <div class="page-eyebrow">Universal Phone Finder Management</div>
+            <h1 class="page-title">${activeTitle}</h1>
           </div>
-          <div class="header-controls">
-            <div class="search-pill">
-              <span class="muted">⌕</span>
-              <input id="header-search" type="text" placeholder="Search devices..." value="${escapeHtml(state.searchQuery)}" />
+          <div class="header-right">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input id="global-search" type="text" placeholder="Search" value="${escapeHtml(state.deviceSearch)}" />
             </div>
-            <button class="icon-btn" id="btn-theme-toggle" title="Toggle Dark / Light theme">
-              ${state.theme === 'dark' ? '☀' : '☾'}
-            </button>
             <button class="icon-btn" id="btn-refresh" title="Sync companion data" ${state.busy ? 'disabled' : ''}>
-              ↻
-              ${state.commands.length > 0 ? '<span class="bell-dot"></span>' : ''}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
             </button>
-            <div class="user-pill">
-              <span class="user-avatar">${escapeHtml(initials)}</span>
-              <span>${escapeHtml(state.session.email.split('@')[0] || 'User')}</span>
+            <button class="icon-btn nav-jump" data-jump="activity" title="Activity & Alerts">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span class="notif-dot"></span>
+            </button>
+            <div class="user-chip">
+              <span>${escapeHtml(displayUser)}</span>
+              <span class="avatar">${escapeHtml(initials)}</span>
             </div>
           </div>
         </header>
 
-        ${
-          state.banner
-            ? `<div class="banner ${state.banner.kind}">${escapeHtml(state.banner.text)}</div>`
-            : ''
-        }
-        ${tabContent}
+        ${state.banner ? `<div class="banner ${state.banner.kind}">${escapeHtml(state.banner.text)}</div>` : ''}
+        ${bodyHtml}
       </main>
     </div>
   `;
@@ -1024,18 +970,11 @@ function attachHandlers() {
     render();
   });
 
-  document.getElementById('btn-refresh')?.addEventListener('click', () => {
-    void refreshAll();
-  });
+  document.getElementById('btn-refresh')?.addEventListener('click', () => void refreshAll());
 
   document.getElementById('btn-signout')?.addEventListener('click', () => {
     stopActiveScanner();
-    state.session = {
-      apiBaseUrl: state.session.apiBaseUrl,
-      email: '',
-      accessToken: '',
-      companionDeviceId: '',
-    };
+    state.session = { apiBaseUrl: state.session.apiBaseUrl, email: '', accessToken: '', companionDeviceId: '' };
     saveSession(state.session);
     state.devices = [];
     state.links = [];
@@ -1083,10 +1022,7 @@ function attachHandlers() {
     e.preventDefault();
     void handleAuth(false);
   });
-
-  document.getElementById('btn-register-account')?.addEventListener('click', () => {
-    void handleAuth(true);
-  });
+  document.getElementById('btn-register-account')?.addEventListener('click', () => void handleAuth(true));
 
   document.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1104,110 +1040,61 @@ function attachHandlers() {
     });
   });
 
-  const bindSearch = (id: string) => {
-    document.getElementById(id)?.addEventListener('input', (e) => {
-      state.searchQuery = (e.target as HTMLInputElement).value;
-      render();
-      const input = document.getElementById(id) as HTMLInputElement | null;
-      input?.focus();
-      input?.setSelectionRange(state.searchQuery.length, state.searchQuery.length);
-    });
-  };
-  bindSearch('header-search');
-  bindSearch('inv-search');
-
-  document.getElementById('inv-status')?.addEventListener('change', (e) => {
-    state.statusFilter = (e.target as HTMLSelectElement).value as 'all' | 'online' | 'offline';
+  // Search & Filters
+  document.getElementById('global-search')?.addEventListener('input', (e) => {
+    state.deviceSearch = (e.target as HTMLInputElement).value;
     render();
   });
-  document.getElementById('inv-platform')?.addEventListener('change', (e) => {
-    state.platformFilter = (e.target as HTMLSelectElement).value as 'all' | 'android' | 'ios' | 'web';
+  document.getElementById('inv-search')?.addEventListener('input', (e) => {
+    state.deviceSearch = (e.target as HTMLInputElement).value;
+    render();
+  });
+  document.getElementById('inv-status-filter')?.addEventListener('change', (e) => {
+    state.statusFilter = (e.target as HTMLSelectElement).value;
+    render();
+  });
+  document.getElementById('inv-platform-filter')?.addEventListener('change', (e) => {
+    state.platformFilter = (e.target as HTMLSelectElement).value;
     render();
   });
 
-  document.querySelectorAll<HTMLButtonElement>('.quick-toggle').forEach((btn) => {
+  // DSP toggles & tests
+  document.querySelectorAll<HTMLButtonElement>('.btn-toggle-dsp').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const trig = btn.dataset.trigger;
-      if (trig === 'clap') state.dsp.clapEnabled = !state.dsp.clapEnabled;
-      if (trig === 'whistle') state.dsp.whistleEnabled = !state.dsp.whistleEnabled;
-      if (trig === 'snap') state.dsp.snapEnabled = !state.dsp.snapEnabled;
+      const k = btn.dataset.trigger;
+      if (k === 'clap') state.dsp.clapEnabled = !state.dsp.clapEnabled;
+      if (k === 'whistle') state.dsp.whistleEnabled = !state.dsp.whistleEnabled;
+      if (k === 'snap') state.dsp.snapEnabled = !state.dsp.snapEnabled;
       render();
     });
   });
 
-  const simTrigger = (label: string, enabled: boolean) => {
-    if (!enabled) {
-      setBanner('warn', `${label} is turned off. Toggle it Active first.`);
-      render();
-      return;
-    }
-    state.dsp.detections++;
-    state.dsp.lastStatus = `${label} matched locally (92% confidence, 38ms latency)`;
-    setBanner('ok', state.dsp.lastStatus);
-    render();
-  };
-
-  document.querySelectorAll<HTMLButtonElement>('.quick-sim').forEach((btn) => {
+  document.querySelectorAll<HTMLButtonElement>('.btn-dsp-sim').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const s = btn.dataset.sim;
-      if (s === 'clap') simTrigger('Clap pattern', state.dsp.clapEnabled);
-      if (s === 'whistle') simTrigger('Whistle (P1)', state.dsp.whistleEnabled);
-      if (s === 'snap') simTrigger('Finger Snap (P1)', state.dsp.snapEnabled);
-    });
-  });
-
-  document.querySelectorAll<HTMLButtonElement>('.quick-ring-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const targetId = btn.dataset.target!;
-      state.busy = true;
-      render();
-      try {
-        const res = await CompanionApi.sendFindCommand(
-          state.session.apiBaseUrl,
-          state.session.accessToken,
-          {
-            sender_device_id: state.session.companionDeviceId,
-            target_device_id: targetId,
-            requested_actions: ['ring', 'vibrate'],
-            expires_in_seconds: 60,
-          },
-        );
-        setBanner(res.command.status === 'failed' ? 'warn' : 'ok', `Command ${res.command.status.toUpperCase()}: ${res.delivery_note}`);
-        await refreshAll();
-      } catch (err) {
-        state.busy = false;
-        setBanner('error', err instanceof Error ? err.message : 'Failed to send Find command');
+      const sim = btn.dataset.sim;
+      if (!state.dsp.findModeActive) {
+        setBanner('warn', 'Enable Android Find Mode first to test local triggers.');
         render();
+        return;
       }
+      state.dsp.detections++;
+      const label = sim === 'whistle' ? 'Whistle (P1)' : sim === 'snap' ? 'Finger Snap (P1)' : 'Double Clap';
+      state.dsp.lastStatus = `${label} matched locally (92% confidence, 41ms latency)`;
+      setBanner('ok', state.dsp.lastStatus);
+      render();
     });
   });
 
-  // DSP controls
   document.getElementById('btn-dsp-toggle')?.addEventListener('click', () => {
     state.dsp.findModeActive = !state.dsp.findModeActive;
-    state.dsp.lastStatus = state.dsp.findModeActive
-      ? 'Listening locally for enabled triggers (0 audio retained)'
-      : 'Find Mode stopped';
+    state.dsp.lastStatus = state.dsp.findModeActive ? 'Listening locally (0 audio stored)' : 'Find Mode stopped';
     render();
   });
   document.getElementById('btn-dsp-calibrate')?.addEventListener('click', () => {
-    state.dsp.noiseFloorRms = Number((0.011 + Math.random() * 0.006).toFixed(4));
-    state.dsp.lastStatus = `Room calibrated (adaptive floor ${state.dsp.noiseFloorRms} RMS)`;
+    state.dsp.noiseFloorRms = Number((0.011 + Math.random() * 0.005).toFixed(4));
+    state.dsp.lastStatus = `Calibrated quiet room floor (${state.dsp.noiseFloorRms} RMS)`;
     setBanner('ok', state.dsp.lastStatus);
     render();
-  });
-  document.getElementById('btn-dsp-sim-clap')?.addEventListener('click', () => simTrigger('Clap pattern', state.dsp.clapEnabled));
-  document.getElementById('btn-dsp-sim-whistle')?.addEventListener('click', () => simTrigger('Whistle (P1)', state.dsp.whistleEnabled));
-  document.getElementById('btn-dsp-sim-snap')?.addEventListener('click', () => simTrigger('Finger Snap (P1)', state.dsp.snapEnabled));
-
-  document.getElementById('dsp-chk-clap')?.addEventListener('change', (e) => {
-    state.dsp.clapEnabled = (e.target as HTMLInputElement).checked;
-  });
-  document.getElementById('dsp-chk-whistle')?.addEventListener('change', (e) => {
-    state.dsp.whistleEnabled = (e.target as HTMLInputElement).checked;
-  });
-  document.getElementById('dsp-chk-snap')?.addEventListener('change', (e) => {
-    state.dsp.snapEnabled = (e.target as HTMLInputElement).checked;
   });
   document.getElementById('dsp-pattern')?.addEventListener('change', (e) => {
     state.dsp.pattern = (e.target as HTMLSelectElement).value as 'double' | 'triple';
@@ -1225,6 +1112,7 @@ function attachHandlers() {
     render();
   });
 
+  // Register browser companion
   document.getElementById('register-web-device-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = (document.getElementById('web-device-name') as HTMLInputElement).value.trim();
@@ -1248,33 +1136,20 @@ function attachHandlers() {
     }
   });
 
-  document.querySelectorAll<HTMLFormElement>('.find-cmd-form').forEach((form) => {
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const targetId = form.dataset.target!;
-      const fd = new FormData(form);
-      const actions: Array<'ring' | 'vibrate' | 'torch'> = [];
-      if (fd.get('ring')) actions.push('ring');
-      if (fd.get('vibrate')) actions.push('vibrate');
-      if (fd.get('torch')) actions.push('torch');
-      if (actions.length === 0) actions.push('ring');
-      const expiry = Number.parseInt(String(fd.get('expiry') ?? '60'), 10);
-
+  // Quick Ring action from Inventory table
+  document.querySelectorAll<HTMLButtonElement>('.btn-quick-ring').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.dataset.target!;
       state.busy = true;
       render();
       try {
-        const res = await CompanionApi.sendFindCommand(
-          state.session.apiBaseUrl,
-          state.session.accessToken,
-          {
-            sender_device_id: state.session.companionDeviceId,
-            target_device_id: targetId,
-            requested_actions: actions,
-            expires_in_seconds: expiry,
-          },
-        );
-        const kind = res.command.status === 'failed' ? 'warn' : 'ok';
-        setBanner(kind, `Command ${res.command.status.toUpperCase()}: ${res.delivery_note}`);
+        const res = await CompanionApi.sendFindCommand(state.session.apiBaseUrl, state.session.accessToken, {
+          sender_device_id: state.session.companionDeviceId,
+          target_device_id: targetId,
+          requested_actions: ['ring', 'vibrate'],
+          expires_in_seconds: 60,
+        });
+        setBanner(res.command.status === 'failed' ? 'warn' : 'ok', `Command ${res.command.status.toUpperCase()}: ${res.delivery_note}`);
         await refreshAll();
       } catch (err) {
         state.busy = false;
@@ -1284,17 +1159,14 @@ function attachHandlers() {
     });
   });
 
+  // Pairing & QR Scanner
   document.getElementById('gen-code-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const targetId = (document.getElementById('gen-target-select') as HTMLSelectElement).value;
     state.busy = true;
     render();
     try {
-      state.generatedCode = await CompanionApi.createPairingCode(
-        state.session.apiBaseUrl,
-        state.session.accessToken,
-        targetId,
-      );
+      state.generatedCode = await CompanionApi.createPairingCode(state.session.apiBaseUrl, state.session.accessToken, targetId);
       setBanner('ok', 'Generated one-time expiring pairing code & QR.');
     } catch (err) {
       setBanner('error', err instanceof Error ? err.message : 'Failed to generate pairing code');
@@ -1333,21 +1205,12 @@ function attachHandlers() {
         render();
         return;
       }
-      const targetInput = document.getElementById('pair-target-id') as HTMLInputElement | null;
-      const codeInput = document.getElementById('pair-code-input') as HTMLInputElement | null;
-      const approvalChk = document.getElementById('pair-explicit-approval') as HTMLInputElement | null;
-      if (targetInput) targetInput.value = parsed.targetDeviceId;
-      if (codeInput) codeInput.value = parsed.pairingCode;
-      if (approvalChk) approvalChk.checked = false;
+      (document.getElementById('pair-target-id') as HTMLInputElement).value = parsed.targetDeviceId;
+      (document.getElementById('pair-code-input') as HTMLInputElement).value = parsed.pairingCode;
+      (document.getElementById('pair-explicit-approval') as HTMLInputElement).checked = false;
       setBanner('ok', 'Pasted pairing link! Review the device ID, check explicit approval, and tap Approve & Link.');
-      const existingBanner = document.querySelector('.banner');
-      if (existingBanner) {
-        existingBanner.className = 'banner ok';
-        existingBanner.textContent =
-          'Pasted pairing link! Review the device ID, check explicit approval, and tap Approve & Link.';
-      }
     } catch {
-      setBanner('warn', 'Clipboard read blocked by browser — scan the QR code or enter the code manually.');
+      setBanner('warn', 'Clipboard read blocked by browser — scan the QR code or enter manually.');
       render();
     }
   });
@@ -1368,23 +1231,14 @@ function attachHandlers() {
         stopScannerUi();
         const parsed = decodePairingUri(raw);
         if (!parsed) {
-          setBanner('error', 'Unrecognized QR code. Scan a Universal Phone Finder pairing QR code.');
+          setBanner('error', 'Unrecognized QR code.');
           render();
           return;
         }
-        const targetInput = document.getElementById('pair-target-id') as HTMLInputElement | null;
-        const codeInput = document.getElementById('pair-code-input') as HTMLInputElement | null;
-        const approvalChk = document.getElementById('pair-explicit-approval') as HTMLInputElement | null;
-        if (targetInput) targetInput.value = parsed.targetDeviceId;
-        if (codeInput) codeInput.value = parsed.pairingCode;
-        if (approvalChk) approvalChk.checked = false;
-        setBanner('ok', 'QR scanned! Review the Target Device ID, check explicit approval, and tap Approve & Link.');
-        const existingBanner = document.querySelector('.banner');
-        if (existingBanner) {
-          existingBanner.className = 'banner ok';
-          existingBanner.textContent =
-            'QR scanned! Review the Target Device ID, check explicit approval, and tap Approve & Link.';
-        }
+        (document.getElementById('pair-target-id') as HTMLInputElement).value = parsed.targetDeviceId;
+        (document.getElementById('pair-code-input') as HTMLInputElement).value = parsed.pairingCode;
+        (document.getElementById('pair-explicit-approval') as HTMLInputElement).checked = false;
+        setBanner('ok', 'QR scanned! Check explicit approval and tap Approve & Link.');
       },
       (errMsg) => {
         stopScannerUi();
@@ -1425,11 +1279,10 @@ function attachHandlers() {
 
   document.querySelectorAll<HTMLButtonElement>('.btn-revoke-link').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const linkId = btn.dataset.linkId!;
       state.busy = true;
       render();
       try {
-        await CompanionApi.revokeLink(state.session.apiBaseUrl, state.session.accessToken, linkId);
+        await CompanionApi.revokeLink(state.session.apiBaseUrl, state.session.accessToken, btn.dataset.linkId!);
         setBanner('ok', 'Trusted device link revoked immediately.');
         await refreshAll();
       } catch (err) {
@@ -1456,27 +1309,19 @@ function attachHandlers() {
   });
 
   document.getElementById('btn-delete-account')?.addEventListener('click', async () => {
-    const confirmed = window.confirm(
-      'Permanently delete your account, all registered devices, trusted links, and command history?',
-    );
-    if (!confirmed) return;
+    if (!window.confirm('Permanently delete your account and all registered devices?')) return;
     state.busy = true;
     render();
     try {
       await CompanionApi.deleteAccount(state.session.apiBaseUrl, state.session.accessToken);
-      state.session = {
-        apiBaseUrl: state.session.apiBaseUrl,
-        email: '',
-        accessToken: '',
-        companionDeviceId: '',
-      };
+      state.session = { apiBaseUrl: state.session.apiBaseUrl, email: '', accessToken: '', companionDeviceId: '' };
       saveSession(state.session);
       state.devices = [];
       state.links = [];
       state.commands = [];
       state.events = [];
       state.exportedJson = null;
-      setBanner('ok', 'Account and all associated server data permanently deleted.');
+      setBanner('ok', 'Account permanently deleted.');
     } catch (err) {
       setBanner('error', err instanceof Error ? err.message : 'Account deletion failed');
     } finally {
@@ -1487,7 +1332,7 @@ function attachHandlers() {
 }
 
 function render() {
-  rootEl.innerHTML = state.session.accessToken ? renderDashboard() : renderAuthView();
+  rootEl.innerHTML = state.session.accessToken ? renderDashboardShell() : renderAuthView();
   attachHandlers();
 }
 
