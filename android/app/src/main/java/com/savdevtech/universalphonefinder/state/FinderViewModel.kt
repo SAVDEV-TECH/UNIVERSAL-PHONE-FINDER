@@ -651,7 +651,7 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
             com.savdevtech.universalphonefinder.data.AppNotification(
                 id = "n1",
                 category = com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
-                title = "Phone Finder Protection Active",
+                title = "Universal Phone Tracker Active",
                 body = "Zero ambient audio storage verified. Local DSP engine ready.",
                 timestampLabel = "Just now",
                 isToday = true,

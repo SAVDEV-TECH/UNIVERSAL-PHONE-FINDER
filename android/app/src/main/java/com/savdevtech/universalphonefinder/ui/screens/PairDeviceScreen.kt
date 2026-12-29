@@ -83,7 +83,7 @@ fun PairDeviceScreen(
             scanFeedback = "$sourceLabel filled device details! Tick the approval box and tap Approve & Pair."
         } else {
             scanFeedback = null
-            scanError = "Unrecognized pairing QR or link. Scan or paste a Universal Phone Finder pairing code."
+            scanError = "Unrecognized pairing QR or link. Scan or paste a Universal Phone Tracker pairing code."
         }
     }
 

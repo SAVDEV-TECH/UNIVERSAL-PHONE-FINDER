@@ -172,7 +172,7 @@ fun PermissionsSetupScreen(
                 .height(52.dp)
         ) {
             Text(
-                text = if (perms.hasMicrophone) "Continue to Universal Phone Finder" else "Continue (Enable mic later)",
+                text = if (perms.hasMicrophone) "Continue to Universal Phone Tracker" else "Continue (Enable mic later)",
                 style = MaterialTheme.typography.titleMedium
             )
         }

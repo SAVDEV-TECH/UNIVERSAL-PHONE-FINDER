@@ -499,7 +499,7 @@ function deviceLabelById(id: string): string {
   return dev ? `${dev.device_name} (${dev.device_model ?? dev.platform})` : `${id.slice(0, 8)}...`;
 }
 
-// Custom Universal Phone Finder Brand Emblem (Smartphone + Acoustic Radar Waves Squircle)
+// Custom Universal Phone Tracker Brand Emblem (Smartphone + Acoustic Radar Waves Squircle)
 const BRAND_SVG = `
   <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
@@ -527,7 +527,7 @@ const BRAND_LOCKUP = `
   ${BRAND_SVG}
   <span class="brand-stack">
     <span class="brand-super">Universal</span>
-    <span class="brand-wordmark">Phone Finder</span>
+    <span class="brand-wordmark">Phone Tracker</span>
   </span>
 `;
 
@@ -602,7 +602,7 @@ function renderAuthView(): string {
           ${BRAND_LOCKUP}
         </div>
         <div class="card-eyebrow">MULTI-DEVICE CONTROL CENTRE</div>
-        <h2 class="card-title" style="margin-bottom:8px;">Sign In to Universal Phone Finder</h2>
+        <h2 class="card-title" style="margin-bottom:8px;">Sign In to Universal Phone Tracker</h2>
         <p class="muted" style="margin:0 0 16px;">
           Manage multiple Android &amp; iOS phones (Infinix, Tecno, Samsung, Pixel), trigger Remote Ring Mode, configure Custom Alarm Profiles, and track zero-audio Security Activity History.
         </p>
@@ -963,7 +963,7 @@ function renderGuidedPairingWizard(): string {
           <div>
             <div class="card-eyebrow">STEP 2</div>
             <h4 style="margin:4px 0;">Activate Pairing Mode</h4>
-            <p class="muted" style="font-size:12px;margin:0;">Open Phone Finder on your phone and tap "Pair Device" until the blue indicator pulses.</p>
+            <p class="muted" style="font-size:12px;margin:0;">Open Phone Tracker on your phone and tap "Pair Device" until the blue indicator pulses.</p>
           </div>
           <div class="bt-beacon">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M6.5 6.5l11 11L12 22V2l5.5 4.5-11 11"/></svg>
@@ -2291,7 +2291,7 @@ function attachHandlers() {
       const clip = await navigator.clipboard.readText();
       const parsed = decodePairingUri(clip);
       if (!parsed) {
-        setBanner('error', 'Clipboard does not contain a valid Phone Finder pairing link.');
+        setBanner('error', 'Clipboard does not contain a valid Phone Tracker pairing link.');
         render();
         return;
       }

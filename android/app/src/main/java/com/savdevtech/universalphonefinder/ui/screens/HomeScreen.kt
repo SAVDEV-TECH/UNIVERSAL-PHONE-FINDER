@@ -83,7 +83,7 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Header: Phone Finder + Profile Picture at Front / Lematinho at Back + Notifications
+        // Top Header: Universal Phone Tracker + Profile Picture at Front / Lematinho at Back + Notifications
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -107,7 +107,7 @@ fun HomeScreen(
         // Greeting + Device Health + Quick Find Hero Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("UNIVERSAL PHONE FINDER • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = FinderCyan, fontWeight = FontWeight.Bold)
+                Text("UNIVERSAL PHONE TRACKER • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = FinderCyan, fontWeight = FontWeight.Bold)
                 Text("Hey, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${health.networkLabel}",
@@ -145,7 +145,7 @@ fun HomeScreen(
         }
 
         // Complete Production Modules Hub (Images 9 & 10)
-        Text("Universal Phone Finder Modules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Universal Phone Tracker Modules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ModuleTile(

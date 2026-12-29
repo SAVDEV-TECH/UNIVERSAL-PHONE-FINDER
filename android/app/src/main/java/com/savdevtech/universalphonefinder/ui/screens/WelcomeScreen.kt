@@ -45,7 +45,7 @@ fun WelcomeScreen(
     ) {
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "Universal Phone Finder",
+            text = "Universal Phone Tracker",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
