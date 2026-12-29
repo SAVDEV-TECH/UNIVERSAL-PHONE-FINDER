@@ -79,9 +79,7 @@ data class SecurityCentreState(
     val suspiciousLoginAlerts: Boolean = true,
     val locationSharingConsent: Boolean = false,
     val activeSessions: List<ActiveSession> = listOf(
-        ActiveSession("sess-this", "This Android Phone", "Android", "Lagos, NG", "Active now", isCurrent = true),
-        ActiveSession("sess-web", "Chrome Web Companion", "Web", "Lagos, NG", "4m ago", isCurrent = false),
-        ActiveSession("sess-infinix", "Infinix Hot 40", "Android", "Lagos, NG", "18m ago", isCurrent = false)
+        ActiveSession("sess-this", "This Android Phone", "Android", "Current Device", "Active now", isCurrent = true)
     )
 )
 

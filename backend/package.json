@@ -1,6 +1,6 @@
 {
   "name": "universal-phone-finder-backend",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Universal Phone Finder — Companion Device & Remote Find Backend API",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^9.4.1",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "helmet": "^8.0.0",

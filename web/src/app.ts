@@ -15,6 +15,13 @@ import {
   type ActiveQrScanner,
 } from './qr.js';
 import { DEFAULT_LEMATINHO_AVATAR } from './defaultAvatar.js';
+import {
+  detectRealDeviceInfo,
+  getRealBrowserLocation,
+  PwaInstallController,
+  RealAlarmPlayer,
+  RealMicClapDetector,
+} from './deviceRuntime.js';
 
 type Tab = 'home' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
 type ThemeMode = 'dark' | 'light';
@@ -32,6 +39,7 @@ interface StoredSession {
   email: string;
   accessToken: string;
   companionDeviceId: string;
+  deviceSecret?: string;
 }
 
 interface PendingPairingRequest {
@@ -119,6 +127,8 @@ interface AppState {
   detailDeviceId: string | null;
   pairWizardStep: 1 | 2 | 3;
   selectedWifi: string;
+  showInstallGuide: boolean;
+  incomingRingAlert: { commandId: string; sound: string; from: string } | null;
   dsp: DspLocalState;
 }
 
@@ -330,6 +340,29 @@ const DEFAULT_PROFILES: AlarmProfileConfig[] = [
   },
 ];
 
+const ZONES_STORAGE_KEY = 'upt_trusted_zones_v3';
+
+function loadSavedZones(): TrustedZone[] {
+  try {
+    const raw = localStorage.getItem(ZONES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as TrustedZone[];
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return [];
+}
+
+function saveZones(zones: TrustedZone[]) {
+  try {
+    localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(zones));
+  } catch {
+    // Ignore storage error
+  }
+}
+
 const state: AppState = {
   session: loadSession(),
   theme: loadTheme(),
@@ -342,28 +375,15 @@ const state: AppState = {
   selectedTargetId: '',
   activeAlarmCommandId: null,
   generatedCode: null,
-  pendingRequests: [
-    {
-      id: 'req-tecno-camon',
-      deviceName: 'Tecno Camon 30',
-      deviceModel: 'Tecno CL6 (Android 14)',
-      platform: 'android',
-      code: '482915',
-      requestedAt: new Date(Date.now() - 180000).toISOString(),
-    },
-  ],
+  pendingRequests: [],
   alarmProfiles: DEFAULT_PROFILES.map((p) => ({ ...p })),
   activeProfileId: 'home-max',
   trustedLocationConsent: false,
-  trustedZones: [
-    { id: 'zone-home', name: 'Home', radiusMeters: 150, notifyOnEnter: true, notifyOnLeave: true, deviceStatus: 'Inside Zone' },
-    { id: 'zone-office', name: 'Office', radiusMeters: 200, notifyOnEnter: true, notifyOnLeave: true, deviceStatus: 'Outside Zone' },
-    { id: 'zone-campus', name: 'Campus', radiusMeters: 300, notifyOnEnter: false, notifyOnLeave: true, deviceStatus: 'Outside Zone' },
-  ],
+  trustedZones: loadSavedZones(),
   lostModeDraft: {
     deviceId: '',
     message: 'This phone is lost. Please help give it back.',
-    ownerPhone: '+234 800 000 0000',
+    ownerPhone: '',
     notifyOnReconnect: true,
   },
   eventFilter: 'all',
@@ -374,22 +394,24 @@ const state: AppState = {
   statusFilter: 'all',
   platformFilter: 'all',
   detailDeviceId: null,
-  pairWizardStep: 2,
-  selectedWifi: 'Home Wifi',
+  pairWizardStep: 1,
+  selectedWifi: '',
+  showInstallGuide: false,
+  incomingRingAlert: null,
   dsp: {
-    findModeActive: true,
+    findModeActive: false,
     doubleClapEnabled: true,
-    tripleClapEnabled: true,
-    whistleEnabled: true,
-    snapEnabled: true,
-    customPatternEnabled: true,
-    customPatternName: 'Clap-Clap-Snap',
+    tripleClapEnabled: false,
+    whistleEnabled: false,
+    snapEnabled: false,
+    customPatternEnabled: false,
+    customPatternName: 'Double Clap',
     sensitivityPercent: 72,
     noiseRejectionEnabled: true,
-    noiseFloorRms: 0.012,
-    lastStatus: 'Listening locally for Double Clap, Triple Clap, Finger Snap, Whistle & Custom Pattern',
-    detections: 24,
-    missed: 1,
+    noiseFloorRms: 0.015,
+    lastStatus: 'Standby — tap Start Local Mic Find Mode to listen on this device (0 audio stored)',
+    detections: 0,
+    missed: 0,
     falseAlerts: 0,
   },
 };
@@ -398,6 +420,9 @@ applyTheme(state.theme);
 
 const rootEl = document.getElementById('app')!;
 let activeScanner: ActiveQrScanner | null = null;
+const alarmPlayer = new RealAlarmPlayer();
+const micDetector = new RealMicClapDetector();
+const pwaInstaller = new PwaInstallController(() => render());
 
 function setBanner(kind: 'ok' | 'error' | 'warn', text: string) {
   state.banner = { kind, text };
@@ -414,11 +439,13 @@ function activeAlarmProfile(): AlarmProfileConfig {
 
 function getDeviceTelemetry(d: PublicDevice) {
   const isSelf = d.id === state.session.companionDeviceId;
-  const online = Boolean(d.has_push_token || isSelf);
-  const battery = d.battery_percent ?? (d.platform === 'web' ? 100 : online ? 78 : 19);
-  const network = d.network_status ?? (online ? 'Wi-Fi' : 'Offline');
+  const lastSeenMs = Date.parse(d.last_seen_at);
+  const seenRecently = Number.isFinite(lastSeenMs) && Date.now() - lastSeenMs <= 120_000;
+  const online = isSelf ? navigator.onLine : Boolean(d.has_push_token && seenRecently);
+  const battery = typeof d.battery_percent === 'number' ? d.battery_percent : null;
+  const network = d.network_status ?? (online ? 'Online' : 'Offline');
   const model = d.device_model ?? `${d.platform.toUpperCase()} (${d.os_version || 'OS'})`;
-  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v2.0');
+  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v3.0');
   const permissionsReady = d.permissions_ready ?? online;
   return { isSelf, online, battery, network, model, appStatus, permissionsReady };
 }
@@ -434,10 +461,74 @@ function classifySecurityEvent(eventType: string): SecurityEventFilter {
   return 'alert_request';
 }
 
-async function refreshAll() {
+async function ensureCurrentDeviceRegistered() {
   if (!state.session.accessToken) return;
+  if (
+    state.session.companionDeviceId &&
+    state.devices.some((d) => d.id === state.session.companionDeviceId)
+  ) {
+    // Send a fresh real telemetry heartbeat for this device
+    const info = await detectRealDeviceInfo();
+    await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+      battery_percent: info.batteryPercent,
+      network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
+      app_install_status: info.isStandalonePwa ? 'Chrome App v3.0' : 'Chrome Web v3.0',
+      push_token_ref: `web-live-${state.session.companionDeviceId}`,
+      heartbeat: true,
+    }).catch(() => undefined);
+    return;
+  }
+
+  const info = await detectRealDeviceInfo();
+  const res = await CompanionApi.registerDevice(
+    state.session.apiBaseUrl,
+    state.session.accessToken,
+    info.deviceName,
+    info.osVersion,
+    {
+      device_model: info.deviceModel,
+      platform: info.platform,
+      battery_percent: info.batteryPercent,
+      network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
+      app_install_status: info.isStandalonePwa ? 'Chrome App v3.0' : 'Chrome Web v3.0',
+    },
+  );
+  state.session.companionDeviceId = res.device.id;
+  state.session.deviceSecret = res.device_secret;
+  saveSession(state.session);
+}
+
+async function quickPairOwnDevice(targetId: string) {
+  if (!state.session.companionDeviceId || targetId === state.session.companionDeviceId) return;
   state.busy = true;
   render();
+  try {
+    const codeRes = await CompanionApi.createPairingCode(
+      state.session.apiBaseUrl,
+      state.session.accessToken,
+      targetId,
+    );
+    await CompanionApi.acceptPairingLink(state.session.apiBaseUrl, state.session.accessToken, {
+      target_device_id: targetId,
+      companion_device_id: state.session.companionDeviceId,
+      pairing_code: codeRes.pairing_code,
+      explicit_approval: true,
+    });
+    setBanner('ok', 'Device paired and trusted! You can now Ring it anytime.');
+    await refreshAll();
+  } catch (err) {
+    state.busy = false;
+    setBanner('error', err instanceof Error ? err.message : 'Could not pair device');
+    render();
+  }
+}
+
+async function refreshAll(silent = false) {
+  if (!state.session.accessToken) return;
+  if (!silent) {
+    state.busy = true;
+    render();
+  }
   try {
     const { apiBaseUrl, accessToken } = state.session;
     const [devRes, linkRes, cmdRes, evRes, profRes] = await Promise.all([
@@ -466,8 +557,16 @@ async function refreshAll() {
       !state.devices.some((d) => d.id === state.session.companionDeviceId)
     ) {
       state.session.companionDeviceId = '';
+      state.session.deviceSecret = undefined;
       saveSession(state.session);
     }
+
+    if (!state.session.companionDeviceId && !silent) {
+      await ensureCurrentDeviceRegistered();
+      const updatedDevs = await CompanionApi.listDevices(apiBaseUrl, accessToken);
+      state.devices = updatedDevs.devices;
+    }
+
     const nonSelf = state.devices.find((d) => d.id !== state.session.companionDeviceId) ?? state.devices[0];
     if (nonSelf && !state.devices.some((d) => d.id === state.selectedTargetId)) {
       state.selectedTargetId = nonSelf.id;
@@ -476,9 +575,11 @@ async function refreshAll() {
       state.lostModeDraft.deviceId = nonSelf.id;
     }
   } catch (err) {
-    setBanner('error', err instanceof Error ? err.message : 'Failed to sync companion data');
+    if (!silent) {
+      setBanner('error', err instanceof Error ? err.message : 'Failed to sync companion data');
+    }
   } finally {
-    state.busy = false;
+    if (!silent) state.busy = false;
     render();
   }
 }
@@ -528,11 +629,50 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v2.0</span>
+      <span class="brand-ver">v3.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
 `;
+
+function renderChromeInstallGuideCard(): string {
+  const isInstalled = pwaInstaller.installed;
+  const canOneTap = pwaInstaller.canOneTapInstall;
+  return `
+    <div class="panel-card glow-cyan" style="margin-bottom:14px;">
+      <div class="card-title-row">
+        <div>
+          <div class="card-eyebrow">MAKE IT AN APP WITH CHROME (PWA)</div>
+          <h3 class="card-title">${isInstalled ? 'Running as Installed Chrome App' : 'Install Universal Phone Tracker on Your Phone or PC'}</h3>
+        </div>
+        ${
+          state.showInstallGuide
+            ? '<button type="button" class="btn btn-secondary" id="btn-close-install-guide" style="padding:6px 10px;font-size:12px;">Hide</button>'
+            : ''
+        }
+      </div>
+      <p class="muted" style="margin:6px 0 12px;font-size:13px;">
+        Install straight from Google Chrome in 10 seconds — no Play Store needed. It creates a real Home Screen icon and runs full-screen like a native app.
+      </p>
+      <div class="stat-mini-grid" style="margin-bottom:12px;">
+        <div class="stat-mini"><div class="label">Step 1 (Android Chrome)</div><div class="val" style="font-size:12.5px;">Tap the <strong>⋮</strong> menu (top-right of Chrome)</div></div>
+        <div class="stat-mini"><div class="label">Step 2 (Android Chrome)</div><div class="val" style="font-size:12.5px;">Tap <strong>Add to Home screen</strong> &rarr; <strong>Install</strong></div></div>
+        <div class="stat-mini"><div class="label">Step 3 (Desktop Chrome)</div><div class="val" style="font-size:12.5px;">Click the <strong>Install icon</strong> in the Chrome address bar</div></div>
+        <div class="stat-mini"><div class="label">Step 4 (2nd Phone)</div><div class="val" style="font-size:12.5px;">Sign in with the same account &amp; tap <strong>Pair Now</strong></div></div>
+      </div>
+      <div class="row">
+        ${
+          isInstalled
+            ? '<span class="status-pill online">Installed Chrome App Active</span>'
+            : canOneTap
+              ? '<button type="button" class="btn btn-install-pwa">Install Chrome App Now (1 Tap)</button>'
+              : '<button type="button" class="btn btn-install-pwa">Check Chrome Install Prompt</button>'
+        }
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Download Android APK</a>
+      </div>
+    </div>
+  `;
+}
 
 function navIcon(kind: Tab): string {
   switch (kind) {
@@ -592,22 +732,22 @@ function renderGroupedBarChartSvg(groups: Array<{ label: string; values: number[
 }
 
 function renderBatteryPill(pct: number | null): string {
-  if (pct === null) return '<span class="muted">—</span>';
+  if (pct === null) return '<span class="muted">N/A</span>';
   const cls = pct <= 20 ? 'low' : pct <= 50 ? 'mid' : '';
   return `<span class="batt-pill"><span class="batt-bar ${cls}"><span style="width:${Math.max(4, Math.min(100, pct))}%"></span></span>${pct}%</span>`;
 }
 
 function renderAuthView(): string {
   return `
-    <div class="auth-wrap">
+    <div class="auth-wrap" style="flex-direction:column;gap:14px;">
       <div class="panel-card glow-cyan auth-card">
         <div class="sidebar-brand" style="padding:0 0 16px;">
           ${BRAND_LOCKUP}
         </div>
-        <div class="card-eyebrow">MULTI-DEVICE CONTROL CENTRE</div>
+        <div class="card-eyebrow">REAL MULTI-DEVICE TRACKER • CLOUD PERSISTENCE</div>
         <h2 class="card-title" style="margin-bottom:8px;">Sign In to Universal Phone Tracker</h2>
         <p class="muted" style="margin:0 0 16px;">
-          Manage multiple Android &amp; iOS phones (Infinix, Tecno, Samsung, Pixel), trigger Remote Ring Mode, configure Custom Alarm Profiles, and track zero-audio Security Activity History.
+          Sign in on each of your real phones (Infinix, Tecno, Samsung, Pixel, iPhone, or PC) using the same account. Your devices auto-register with live battery, GPS opt-in, and real-time Remote Ringing.
         </p>
         ${
           state.banner
@@ -632,6 +772,12 @@ function renderAuthView(): string {
             <button type="button" id="btn-register-account" class="btn btn-purple" style="flex:1;" ${state.busy ? 'disabled' : ''}>Create Account</button>
           </div>
         </form>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="muted" style="font-size:12px;">Want this as an app icon on your phone?</span>
+          <button type="button" class="btn btn-secondary btn-install-pwa" style="padding:6px 12px;font-size:12px;">
+            ${pwaInstaller.installed ? 'Chrome App Installed' : 'Install Chrome App'}
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -641,20 +787,20 @@ function renderKpiRow(): string {
   const activeLinks = state.links.filter((l) => l.status === 'active').length;
   const onlineCount = state.devices.filter((d) => getDeviceTelemetry(d).online).length;
   const totalTrials = state.dsp.detections + state.dsp.missed;
-  const recallPct = totalTrials > 0 ? ((state.dsp.detections * 100) / totalTrials).toFixed(1) : '98.4';
+  const recallLabel = totalTrials > 0 ? `${((state.dsp.detections * 100) / totalTrials).toFixed(1)}% local recall` : '0 local triggers yet';
 
   return `
     <div class="kpi-row">
       <div class="kpi-card glow-cyan">
         <div class="kpi-top">
-          <span class="kpi-eyebrow">MULTI-DEVICE FLEET</span>
+          <span class="kpi-eyebrow">REAL DEVICES</span>
           <span class="kpi-icon-badge cyan">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
           </span>
         </div>
         <div class="kpi-bottom">
           <div>
-            <div class="kpi-val">${state.devices.length} Phones</div>
+            <div class="kpi-val">${state.devices.length} ${state.devices.length === 1 ? 'Device' : 'Devices'}</div>
             <div class="kpi-sub pos">${onlineCount} Online • ${activeLinks} Paired</div>
           </div>
           <div class="sparkline cyan" aria-hidden="true">
@@ -672,8 +818,8 @@ function renderKpiRow(): string {
         </div>
         <div class="kpi-bottom">
           <div>
-            <div class="kpi-val">${state.dsp.findModeActive ? 'Active' : 'Paused'}</div>
-            <div class="kpi-sub pos">${recallPct}% local recall</div>
+            <div class="kpi-val">${state.dsp.findModeActive ? 'Listening' : 'Standby'}</div>
+            <div class="kpi-sub pos">${recallLabel}</div>
           </div>
           <div class="sparkline purple" aria-hidden="true">
             <span style="height:40%"></span><span style="height:60%"></span><span style="height:50%"></span><span style="height:85%"></span><span style="height:65%"></span><span style="height:75%"></span><span style="height:95%"></span><span style="height:80%"></span>
@@ -738,7 +884,7 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
           .map((d) => {
             const t = getDeviceTelemetry(d);
             const linked = isDeviceLinkedToCompanion(d.id);
-            const pairingStatus = t.isSelf ? 'This Browser' : linked ? 'Paired' : 'Unpaired';
+            const pairingStatus = t.isSelf ? 'This Device' : linked ? 'Paired' : 'Not Paired Yet';
             return `
               <tr>
                 <td>
@@ -755,9 +901,13 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
                 <td class="muted">${escapeHtml(fmtTime(d.last_seen_at))}</td>
                 <td>
                   ${
-                    !t.isSelf && linked && me
-                      ? `<button class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}">Find Ring</button>`
-                      : `<button class="action-link nav-jump" data-jump="devices">Pair</button>`
+                    t.isSelf
+                      ? `<button class="action-link btn-open-detail" data-dev-id="${escapeHtml(d.id)}">Details</button>`
+                      : linked && me
+                        ? `<button class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}">Ring Phone</button>`
+                        : me
+                          ? `<button class="action-link btn-quick-pair" data-target="${escapeHtml(d.id)}">Pair Now</button>`
+                          : `<button class="action-link nav-jump" data-jump="devices">Pair</button>`
                   }
                 </td>
               </tr>
@@ -765,13 +915,13 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
           })
           .join('');
 
-  const browserHint = navigator.userAgent.includes('Chrome') ? 'Chrome Web Companion' : 'Browser Companion';
+  const browserHint = navigator.userAgent.includes('Chrome') ? 'Chrome App Device' : 'Browser Device';
   const registerBox =
     showRegisterBanner && !me
       ? `
         <form id="register-web-device-form" class="row" style="margin-bottom:14px;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);">
           <input id="web-device-name" type="text" required value="${escapeHtml(browserHint)}" style="flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;" />
-          <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Register This Browser</button>
+          <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Register This Device</button>
         </form>
       `
       : '';
@@ -780,8 +930,8 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
     <div class="panel-card">
       <div class="card-eyebrow">REAL-TIME DEVICE STATUS &amp; MULTI-DEVICE CONTROL CENTRE</div>
       <div class="card-title-row">
-        <h3 class="card-title">Connected Phones (${state.devices.length})</h3>
-        <span class="tag-live">LIVE TELEMETRY SYNC</span>
+        <h3 class="card-title">Connected Devices (${state.devices.length})</h3>
+        <span class="tag-live">CLOUD FIRESTORE LIVE</span>
       </div>
       ${registerBox}
       <div class="filter-bar">
@@ -828,7 +978,8 @@ function renderHomeGreetingAndConnections(): string {
   const today = new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   const onlineCount = state.devices.filter((d) => getDeviceTelemetry(d).online).length;
   const healthPct = state.devices.length > 0 ? Math.round((onlineCount / state.devices.length) * 100) : 100;
-  const quickTarget = state.devices.find((d) => d.id !== state.session.companionDeviceId) ?? state.devices[0];
+  const quickTarget = state.devices.find((d) => d.id !== state.session.companionDeviceId && isDeviceLinkedToCompanion(d.id))
+    ?? state.devices.find((d) => d.id !== state.session.companionDeviceId);
 
   const tiles = state.devices
     .slice(0, 6)
@@ -842,7 +993,7 @@ function renderHomeGreetingAndConnections(): string {
           </div>
           <div>
             <strong>${escapeHtml(d.device_name)}</strong>
-            <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)}</div>
+            <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)}${t.isSelf ? ' • This Device' : ''}</div>
           </div>
           <div class="row" style="justify-content:space-between;margin-top:auto;">
             ${renderBatteryPill(t.battery)}
@@ -858,26 +1009,28 @@ function renderHomeGreetingAndConnections(): string {
       <div>
         <div class="card-eyebrow">${escapeHtml(today)} • DEVICE HEALTH ${healthPct}%</div>
         <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
-        <div class="muted">Connected devices: <strong>${onlineCount}/${state.devices.length} online</strong> • Tap any device tile for Device Details or ring instantly.</div>
+        <div class="muted">Real connected devices: <strong>${onlineCount}/${state.devices.length} online</strong> • Open this URL on your other phone &amp; sign in with the same account to link it automatically.</div>
       </div>
       <div class="row">
         ${
           quickTarget
-            ? `<button class="btn btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">Quick Find ${escapeHtml(quickTarget.device_name)}</button>`
+            ? isDeviceLinkedToCompanion(quickTarget.id)
+              ? `<button class="btn btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">Quick Ring ${escapeHtml(quickTarget.device_name)}</button>`
+              : `<button class="btn btn-quick-pair" data-target="${escapeHtml(quickTarget.id)}">Pair ${escapeHtml(quickTarget.device_name)}</button>`
             : ''
         }
-        <button class="btn btn-secondary nav-jump" data-jump="devices">+ Pair New Phone</button>
+        <button class="btn btn-secondary nav-jump" data-jump="devices">+ Pair Another Phone</button>
       </div>
     </div>
 
     <div class="panel-card">
-      <div class="card-eyebrow">HOME DASHBOARD — DEVICE CONNECTIONS</div>
+      <div class="card-eyebrow">HOME DASHBOARD — REAL DEVICE CONNECTIONS</div>
       <div class="card-title-row">
-        <h3 class="card-title">Connected Devices &amp; Health</h3>
+        <h3 class="card-title">Your Real Connected Devices</h3>
         <span class="tag-live">TAP ANY DEVICE FOR DETAILS</span>
       </div>
       <div class="conn-grid">
-        ${tiles || '<div class="muted">No connected devices yet. Register this browser or pair your phone.</div>'}
+        ${tiles || '<div class="muted">Registering this device automatically...</div>'}
       </div>
     </div>
   `;
@@ -885,8 +1038,8 @@ function renderHomeGreetingAndConnections(): string {
 
 function renderDeviceDetailView(device: PublicDevice): string {
   const t = getDeviceTelemetry(device);
-  const pct = t.battery ?? 85;
-  const fillClass = pct >= 60 ? 'high' : pct <= 20 ? 'low' : '';
+  const pct = t.battery;
+  const fillClass = pct !== null && pct >= 60 ? 'high' : pct !== null && pct <= 20 ? 'low' : '';
   return `
     <div class="panel-card glow-cyan">
       <div class="card-title-row" style="margin-bottom:14px;">
@@ -904,11 +1057,11 @@ function renderDeviceDetailView(device: PublicDevice): string {
       </div>
 
       <div class="detail-grid">
-        <!-- Vertical Glowing Battery Bar (Image 2 Right) -->
+        <!-- Vertical Glowing Battery Bar -->
         <div class="vbatt-col">
-          <div class="vbatt-pct">${pct}%</div>
+          <div class="vbatt-pct">${pct !== null ? `${pct}%` : 'N/A'}</div>
           <div class="vbatt-track">
-            <div class="vbatt-fill ${fillClass}" style="height:${Math.max(8, Math.min(100, pct))}%"></div>
+            <div class="vbatt-fill ${fillClass}" style="height:${pct !== null ? Math.max(8, Math.min(100, pct)) : 12}%"></div>
           </div>
           <div class="muted" style="font-size:11px;">Battery</div>
         </div>
@@ -1449,7 +1602,7 @@ function renderDevicesAndPairingTab(): string {
 function renderRecoveryTab(): string {
   const target = state.devices.find((d) => d.id === state.lostModeDraft.deviceId) ?? state.devices[0];
   const offlineDevices = state.devices.filter((d) => !getDeviceTelemetry(d).online);
-  const lastKnownList = offlineDevices.length > 0 ? offlineDevices : state.devices.slice(0, 2);
+  const lastKnownList = offlineDevices.length > 0 ? offlineDevices : state.devices;
 
   const lastKnownCards =
     lastKnownList.length === 0
@@ -1458,8 +1611,12 @@ function renderRecoveryTab(): string {
           .map((d) => {
             const t = getDeviceTelemetry(d);
             const locText = d.location_sharing_enabled
-              ? (d.last_known_location ?? 'Lagos, Ikeja GRA (Opt-in shared)')
+              ? (d.last_known_location ?? 'No GPS coordinates shared yet — tap Share Live GPS')
               : 'Location sharing disabled (Opt-in required)';
+            const coordMatch = d.last_known_location?.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+            const mapLink = coordMatch
+              ? ` <a href="https://maps.google.com/?q=${coordMatch[1]},${coordMatch[2]}" target="_blank" rel="noopener noreferrer" class="action-link" style="margin-left:6px;">Open Map</a>`
+              : '';
             return `
               <div class="panel-card" style="background:var(--surface-alt);">
                 <div class="row" style="justify-content:space-between;margin-bottom:8px;">
@@ -1467,8 +1624,8 @@ function renderRecoveryTab(): string {
                   ${t.online ? '<span class="tag-live">LIVE TELEMETRY</span>' : '<span class="tag-last-known">LAST KNOWN (OFFLINE)</span>'}
                 </div>
                 <div class="stat-mini-grid">
-                  <div class="stat-mini"><div class="label">Last Known Location</div><div class="val">${escapeHtml(locText)}</div></div>
-                  <div class="stat-mini"><div class="label">Last Reported Battery</div><div class="val">${t.battery !== null ? `${t.battery}%` : '—'}</div></div>
+                  <div class="stat-mini"><div class="label">Last Known Location</div><div class="val">${escapeHtml(locText)}${mapLink}</div></div>
+                  <div class="stat-mini"><div class="label">Last Reported Battery</div><div class="val">${t.battery !== null ? `${t.battery}%` : 'N/A'}</div></div>
                   <div class="stat-mini"><div class="label">Last Successful Connection</div><div class="val">${escapeHtml(fmtTime(d.last_seen_at))}</div></div>
                   <div class="stat-mini"><div class="label">Last Known Network</div><div class="val">${escapeHtml(t.network)}</div></div>
                 </div>
@@ -1504,7 +1661,7 @@ function renderRecoveryTab(): string {
           </div>
           <div class="field">
             <label for="lost-owner-phone">Owner Callback Number (for Call Owner button)</label>
-            <input id="lost-owner-phone" type="text" value="${escapeHtml(state.lostModeDraft.ownerPhone)}" />
+            <input id="lost-owner-phone" type="text" value="${escapeHtml(state.lostModeDraft.ownerPhone)}" placeholder="+234 ..." />
           </div>
           <label class="checkbox-row">
             <input id="lost-notify-reconnect" type="checkbox" ${state.lostModeDraft.notifyOnReconnect ? 'checked' : ''} />
@@ -1513,6 +1670,7 @@ function renderRecoveryTab(): string {
           <div class="row">
             <button id="btn-enable-lost-mode" class="btn btn-danger" ${!target || state.busy ? 'disabled' : ''}>${target?.lost_mode_enabled ? 'Update Lost Mode' : 'Activate Lost Phone Mode'}</button>
             <button id="btn-lost-ring" class="btn" ${!target || state.busy ? 'disabled' : ''}>Send Remote Alarm</button>
+            <button id="btn-share-gps" class="btn btn-purple" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>Share Real GPS Now</button>
             <a class="btn btn-secondary" href="https://www.google.com/android/find" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Google Find My Device</a>
             <a class="btn btn-secondary" href="https://www.icloud.com/find" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Apple Find My</a>
           </div>
@@ -1525,7 +1683,7 @@ function renderRecoveryTab(): string {
             <div class="lp-msg">${escapeHtml(state.lostModeDraft.message)}</div>
             <div class="lp-call" aria-hidden="true">&#9742;</div>
             <div class="lp-sub">CALL OWNER</div>
-            <div class="mono" style="margin-top:6px;font-size:11px;color:#34d399;">${escapeHtml(state.lostModeDraft.ownerPhone)}</div>
+            <div class="mono" style="margin-top:6px;font-size:11px;color:#34d399;">${escapeHtml(state.lostModeDraft.ownerPhone || 'Set callback number')}</div>
           </div>
           <div class="muted" style="font-size:11.5px;text-align:center;">
             ${state.lostModeDraft.notifyOnReconnect ? 'Reconnect Alert: Armed' : 'Reconnect Alert: Off'}
@@ -1536,10 +1694,10 @@ function renderRecoveryTab(): string {
 
     <!-- Feature 4: Last Known Device Information -->
     <div class="panel-card">
-      <div class="card-eyebrow">4. LAST KNOWN DEVICE INFORMATION</div>
+      <div class="card-eyebrow">4. REAL TELEMETRY &amp; LAST KNOWN SNAPSHOT</div>
       <div class="card-title-row">
-        <h3 class="card-title">Offline Snapshot vs. Live Telemetry</h3>
-        <span class="tag-last-known">CLEARLY DISTINGUISHED FROM LIVE DATA</span>
+        <h3 class="card-title">Live vs. Last Known Device Data</h3>
+        <span class="tag-last-known">100% REAL DEVICE REPORTS</span>
       </div>
       <div class="col-stack" style="margin-top:10px;">${lastKnownCards}</div>
     </div>
@@ -1548,31 +1706,40 @@ function renderRecoveryTab(): string {
     <div class="panel-card glow-cyan">
       <div class="card-eyebrow">8. TRUSTED LOCATION ALERTS (EXPLICIT OPT-IN CONSENT)</div>
       <div class="card-title-row">
-        <h3 class="card-title">Designated Location Zones</h3>
+        <h3 class="card-title">Your Designated Location Zones</h3>
         <button class="toggle-pill ${state.trustedLocationConsent ? 'on' : 'off'}" id="btn-toggle-loc-consent">
           <span>${state.trustedLocationConsent ? 'Consent Active' : 'Opt-In Off'}</span><span class="knob"></span>
         </button>
       </div>
       <p class="muted" style="margin:0 0 12px;">
-        Only with explicit location-sharing consent, notify <strong>${PROFILE_NAME}</strong> when your own phone enters or leaves a designated location.
+        Only with explicit location-sharing consent, add your own real zones below (saved locally on your device).
       </p>
+      <form id="add-zone-form" class="row" style="margin-bottom:12px;">
+        <input id="zone-name-input" type="text" required placeholder="Zone name (e.g. Home, Office)" style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
+        <input id="zone-radius-input" type="number" min="50" max="5000" value="200" style="width:110px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
+        <button type="submit" class="btn btn-secondary">+ Add Zone</button>
+      </form>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Zone</th><th>Radius</th><th>Notify Enter</th><th>Notify Leave</th><th>Status</th></tr></thead>
           <tbody>
-            ${state.trustedZones
-              .map(
-                (z) => `
-                  <tr>
-                    <td><strong>${escapeHtml(z.name)}</strong></td>
-                    <td class="mono muted">${z.radiusMeters}m</td>
-                    <td><button class="toggle-pill ${z.notifyOnEnter && state.trustedLocationConsent ? 'on' : 'off'} btn-zone-enter" data-zone="${z.id}"><span>${z.notifyOnEnter && state.trustedLocationConsent ? 'On' : 'Off'}</span><span class="knob"></span></button></td>
-                    <td><button class="toggle-pill ${z.notifyOnLeave && state.trustedLocationConsent ? 'on' : 'off'} btn-zone-leave" data-zone="${z.id}"><span>${z.notifyOnLeave && state.trustedLocationConsent ? 'On' : 'Off'}</span><span class="knob"></span></button></td>
-                    <td><span class="status-pill ${state.trustedLocationConsent ? 'online' : 'offline'}">${state.trustedLocationConsent ? escapeHtml(z.deviceStatus) : 'Consent Required'}</span></td>
-                  </tr>
-                `,
-              )
-              .join('')}
+            ${
+              state.trustedZones.length === 0
+                ? '<tr><td colspan="5" class="muted" style="text-align:center;padding:18px;">No zones added yet. Add a real zone above when needed.</td></tr>'
+                : state.trustedZones
+                    .map(
+                      (z) => `
+                        <tr>
+                          <td><strong>${escapeHtml(z.name)}</strong></td>
+                          <td class="mono muted">${z.radiusMeters}m</td>
+                          <td><button class="toggle-pill ${z.notifyOnEnter && state.trustedLocationConsent ? 'on' : 'off'} btn-zone-enter" data-zone="${z.id}"><span>${z.notifyOnEnter && state.trustedLocationConsent ? 'On' : 'Off'}</span><span class="knob"></span></button></td>
+                          <td><button class="toggle-pill ${z.notifyOnLeave && state.trustedLocationConsent ? 'on' : 'off'} btn-zone-leave" data-zone="${z.id}"><span>${z.notifyOnLeave && state.trustedLocationConsent ? 'On' : 'Off'}</span><span class="knob"></span></button></td>
+                          <td><span class="status-pill ${state.trustedLocationConsent ? 'online' : 'offline'}">${state.trustedLocationConsent ? escapeHtml(z.deviceStatus) : 'Consent Required'}</span></td>
+                        </tr>
+                      `,
+                    )
+                    .join('')
+            }
           </tbody>
         </table>
       </div>
@@ -1747,6 +1914,9 @@ function renderDashboardShell(): string {
           )
           .join('')}
         <div class="sidebar-footer">
+          <button class="btn" id="btn-open-install-guide" style="width:100%;">
+            ${pwaInstaller.installed ? 'Chrome App Active' : 'Install Chrome App'}
+          </button>
           <button class="btn btn-secondary" id="btn-theme-toggle" style="width:100%;">
             Theme: ${state.theme === 'dark' ? 'Dark' : 'Light'}
           </button>
@@ -1781,6 +1951,19 @@ function renderDashboardShell(): string {
           </div>
         </header>
 
+        ${
+          state.incomingRingAlert
+            ? `
+              <div class="banner error" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-width:2px;">
+                <div>
+                  <strong>INCOMING FIND ALARM (${escapeHtml(state.incomingRingAlert.sound)})</strong> — Triggered by ${escapeHtml(state.incomingRingAlert.from)}
+                </div>
+                <button type="button" id="btn-stop-incoming-ring" class="btn btn-danger">STOP ALARM NOW</button>
+              </div>
+            `
+            : ''
+        }
+        ${state.showInstallGuide ? renderChromeInstallGuideCard() : ''}
         ${state.banner ? `<div class="banner ${state.banner.kind}">${escapeHtml(state.banner.text)}</div>` : ''}
         ${bodyHtml}
       </main>
@@ -2195,6 +2378,67 @@ function attachHandlers() {
     if (state.lostModeDraft.deviceId) void triggerRemoteRing(state.lostModeDraft.deviceId);
   });
 
+  document.getElementById('btn-share-gps')?.addEventListener('click', async () => {
+    if (!state.session.companionDeviceId) return;
+    state.busy = true;
+    render();
+    try {
+      const loc = await getRealBrowserLocation();
+      await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+        location_sharing_enabled: true,
+        last_known_location: loc.label,
+        heartbeat: true,
+      });
+      state.trustedLocationConsent = true;
+      setBanner('ok', `Real GPS location saved: ${loc.label}`);
+      await refreshAll();
+    } catch (err) {
+      state.busy = false;
+      setBanner('error', err instanceof Error ? err.message : 'Unable to get GPS location');
+      render();
+    }
+  });
+
+  document.getElementById('btn-open-install-guide')?.addEventListener('click', () => {
+    state.showInstallGuide = !state.showInstallGuide;
+    render();
+  });
+  document.getElementById('btn-close-install-guide')?.addEventListener('click', () => {
+    state.showInstallGuide = false;
+    render();
+  });
+  document.querySelectorAll<HTMLButtonElement>('.btn-install-pwa').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const outcome = await pwaInstaller.promptInstall();
+      if (outcome === 'accepted') {
+        setBanner('ok', 'Universal Phone Tracker installed as a Chrome App! Check your Home Screen / App Drawer.');
+        state.showInstallGuide = false;
+      } else if (outcome === 'manual') {
+        state.showInstallGuide = true;
+        setBanner('ok', 'In Chrome, tap the ⋮ menu (top-right) -> "Add to Home screen" -> "Install" to make it an app.');
+      }
+      render();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-quick-pair').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.target;
+      if (targetId) void quickPairOwnDevice(targetId);
+    });
+  });
+
+  document.getElementById('btn-stop-incoming-ring')?.addEventListener('click', () => {
+    const cmdId = state.incomingRingAlert?.commandId;
+    alarmPlayer.stop();
+    state.incomingRingAlert = null;
+    if (cmdId) {
+      void CompanionApi.stopFindCommand(state.session.apiBaseUrl, state.session.accessToken, cmdId).catch(() => undefined);
+    }
+    setBanner('ok', 'Alarm silenced on this device.');
+    render();
+  });
+
   document.getElementById('btn-toggle-loc-consent')?.addEventListener('click', () => {
     state.trustedLocationConsent = !state.trustedLocationConsent;
     setBanner(
@@ -2205,10 +2449,28 @@ function attachHandlers() {
     );
     render();
   });
+  document.getElementById('add-zone-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('zone-name-input') as HTMLInputElement).value.trim();
+    const radius = Number((document.getElementById('zone-radius-input') as HTMLInputElement).value) || 200;
+    if (!name) return;
+    state.trustedZones.push({
+      id: `zone-${Date.now()}`,
+      name,
+      radiusMeters: Math.max(50, Math.min(5000, radius)),
+      notifyOnEnter: true,
+      notifyOnLeave: true,
+      deviceStatus: 'Monitoring when GPS shared',
+    });
+    saveZones(state.trustedZones);
+    setBanner('ok', `Added zone "${name}" (${radius}m).`);
+    render();
+  });
   document.querySelectorAll<HTMLButtonElement>('.btn-zone-enter').forEach((btn) => {
     btn.addEventListener('click', () => {
       const z = state.trustedZones.find((x) => x.id === btn.dataset.zone);
       if (z) z.notifyOnEnter = !z.notifyOnEnter;
+      saveZones(state.trustedZones);
       render();
     });
   });
@@ -2216,6 +2478,7 @@ function attachHandlers() {
     btn.addEventListener('click', () => {
       const z = state.trustedZones.find((x) => x.id === btn.dataset.zone);
       if (z) z.notifyOnLeave = !z.notifyOnLeave;
+      saveZones(state.trustedZones);
       render();
     });
   });
@@ -2228,22 +2491,31 @@ function attachHandlers() {
     });
   });
 
-  // Register browser companion
+  // Register browser companion with real hardware telemetry
   document.getElementById('register-web-device-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = (document.getElementById('web-device-name') as HTMLInputElement).value.trim();
     state.busy = true;
     render();
     try {
+      const info = await detectRealDeviceInfo();
       const res = await CompanionApi.registerDevice(
         state.session.apiBaseUrl,
         state.session.accessToken,
-        name || 'Web Companion',
-        navigator.platform || 'Web',
+        name || info.deviceName,
+        info.osVersion,
+        {
+          device_model: info.deviceModel,
+          platform: info.platform,
+          battery_percent: info.batteryPercent,
+          network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
+          app_install_status: info.isStandalonePwa ? 'Chrome App v3.0' : 'Chrome Web v3.0',
+        },
       );
       state.session.companionDeviceId = res.device.id;
+      state.session.deviceSecret = res.device_secret;
       saveSession(state.session);
-      setBanner('ok', `Registered browser device "${res.device.device_name}".`);
+      setBanner('ok', `Registered real device "${res.device.device_name}".`);
       await refreshAll();
     } catch (err) {
       state.busy = false;

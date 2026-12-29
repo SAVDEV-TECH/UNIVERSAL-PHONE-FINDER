@@ -4,6 +4,8 @@ export interface AppConfig {
   port: number;
   nodeEnv: string;
   databaseUrl?: string;
+  firestoreDatabaseId?: string;
+  googleCloudProject?: string;
   jwtSecret: string;
   deviceHmacSecret: string;
   accessTokenTtlSeconds: number;
@@ -29,6 +31,8 @@ function intEnv(name: string, fallback: number): number {
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
   const databaseUrl = overrides.databaseUrl ?? process.env.DATABASE_URL;
+  const firestoreDatabaseId = overrides.firestoreDatabaseId ?? process.env.FIRESTORE_DATABASE_ID;
+  const googleCloudProject = overrides.googleCloudProject ?? process.env.GOOGLE_CLOUD_PROJECT;
   const rawJwt = overrides.jwtSecret ?? process.env.JWT_SECRET;
   const rawHmac = overrides.deviceHmacSecret ?? process.env.DEVICE_HMAC_SECRET;
 
@@ -57,7 +61,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     port: overrides.port ?? intEnv('PORT', 3000),
     nodeEnv,
-    databaseUrl: overrides.databaseUrl ?? process.env.DATABASE_URL,
+    databaseUrl,
+    firestoreDatabaseId,
+    googleCloudProject,
     jwtSecret,
     deviceHmacSecret,
     accessTokenTtlSeconds: overrides.accessTokenTtlSeconds ?? intEnv('ACCESS_TOKEN_TTL_SECONDS', 3600),

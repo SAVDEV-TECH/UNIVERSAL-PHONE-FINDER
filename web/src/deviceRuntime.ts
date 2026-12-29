@@ -1,0 +1,364 @@
+/**
+ * Real device hardware telemetry, Chrome PWA installation controller,
+ * Web Audio + Vibration real alarm player, and 100% local Web Audio microphone clap detector.
+ * Zero fake data; zero audio recording or upload.
+ */
+
+export interface RealDeviceInfo {
+  deviceName: string;
+  deviceModel: string;
+  platform: 'android' | 'ios' | 'web';
+  osVersion: string;
+  batteryPercent: number | null;
+  charging: boolean | null;
+  networkStatus: string;
+  isStandalonePwa: boolean;
+}
+
+interface BatteryManagerLike {
+  level: number;
+  charging: boolean;
+}
+
+interface NetworkInfoLike {
+  type?: string;
+  effectiveType?: string;
+}
+
+interface BeforeInstallPromptEventLike extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export async function detectRealDeviceInfo(): Promise<RealDeviceInfo> {
+  const ua = navigator.userAgent || '';
+  let platform: 'android' | 'ios' | 'web' = 'web';
+  let osVersion = 'Web';
+  let deviceModel = 'Chrome Browser';
+  let deviceName = 'My Chrome Device';
+
+  const androidMatch = ua.match(/Android\s+([0-9.]+)(?:;\s*([^;)]+))?/i);
+  if (androidMatch) {
+    platform = 'android';
+    osVersion = `Android ${androidMatch[1]}`;
+    const rawModel = (androidMatch[2] || '').replace(/Build\/.*$/i, '').trim();
+    deviceModel = rawModel && rawModel.toLowerCase() !== 'k' ? rawModel : 'Android Phone (Chrome)';
+    deviceName = rawModel && rawModel.toLowerCase() !== 'k' ? `${rawModel} (Chrome)` : 'Android Phone (Chrome)';
+  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+    platform = 'ios';
+    const iosMatch = ua.match(/OS\s+([0-9_]+)/i);
+    osVersion = iosMatch ? `iOS ${iosMatch[1].replaceAll('_', '.')}` : 'iOS';
+    deviceModel = /iPad/i.test(ua) ? 'iPad' : 'iPhone';
+    deviceName = `${deviceModel} (Web App)`;
+  } else if (/Windows NT/i.test(ua)) {
+    osVersion = 'Windows';
+    deviceModel = 'Chrome on Windows';
+    deviceName = 'Windows PC (Chrome)';
+  } else if (/Macintosh|Mac OS X/i.test(ua)) {
+    osVersion = 'macOS';
+    deviceModel = 'Chrome on Mac';
+    deviceName = 'Mac (Chrome)';
+  } else if (/Linux/i.test(ua)) {
+    osVersion = 'Linux';
+    deviceModel = 'Chrome on Linux';
+    deviceName = 'Linux (Chrome)';
+  }
+
+  let batteryPercent: number | null = null;
+  let charging: boolean | null = null;
+  try {
+    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManagerLike> };
+    if (typeof nav.getBattery === 'function') {
+      const b = await nav.getBattery();
+      batteryPercent = Math.round(b.level * 100);
+      charging = Boolean(b.charging);
+    }
+  } catch {
+    // Battery API unavailable on this browser
+  }
+
+  let networkStatus = navigator.onLine ? 'Online' : 'Offline';
+  try {
+    const nav = navigator as Navigator & { connection?: NetworkInfoLike };
+    const conn = nav.connection;
+    if (navigator.onLine && conn) {
+      if (conn.type === 'wifi') networkStatus = 'Wi-Fi';
+      else if (conn.type === 'cellular' && conn.effectiveType) networkStatus = conn.effectiveType.toUpperCase();
+      else if (conn.effectiveType) networkStatus = `Online (${conn.effectiveType.toUpperCase()})`;
+    }
+  } catch {
+    // Connection API unavailable
+  }
+
+  const isStandalonePwa =
+    window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+  return {
+    deviceName,
+    deviceModel,
+    platform,
+    osVersion,
+    batteryPercent,
+    charging,
+    networkStatus,
+    isStandalonePwa,
+  };
+}
+
+export function getRealBrowserLocation(): Promise<{ label: string; lat: number; lng: number; accuracyMeters: number }> {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) {
+      reject(new Error('GPS Geolocation is not supported on this browser.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const acc = Math.round(pos.coords.accuracy || 0);
+        resolve({
+          lat,
+          lng,
+          accuracyMeters: acc,
+          label: `${lat}, ${lng} (±${acc}m GPS)`,
+        });
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          reject(new Error('Location permission was denied. Allow location access in Chrome settings to share GPS.'));
+        } else {
+          reject(new Error(err.message || 'Unable to read GPS coordinates right now.'));
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+    );
+  });
+}
+
+export class PwaInstallController {
+  private deferredPrompt: BeforeInstallPromptEventLike | null = null;
+  public installed =
+    window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+  constructor(private readonly onChange: () => void) {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredPrompt = e as BeforeInstallPromptEventLike;
+      this.onChange();
+    });
+    window.addEventListener('appinstalled', () => {
+      this.installed = true;
+      this.deferredPrompt = null;
+      this.onChange();
+    });
+  }
+
+  get canOneTapInstall(): boolean {
+    return this.deferredPrompt !== null && !this.installed;
+  }
+
+  async promptInstall(): Promise<'accepted' | 'dismissed' | 'manual'> {
+    if (!this.deferredPrompt) return 'manual';
+    const p = this.deferredPrompt;
+    this.deferredPrompt = null;
+    await p.prompt();
+    const res = await p.userChoice;
+    if (res.outcome === 'accepted') this.installed = true;
+    this.onChange();
+    return res.outcome;
+  }
+}
+
+export class RealAlarmPlayer {
+  private audioCtx: AudioContext | null = null;
+  private loopTimer: number | null = null;
+  private stopTimeout: number | null = null;
+  public isPlaying = false;
+  public activeCommandId: string | null = null;
+
+  private playBurst(soundName: string, volumePct: number, vibrate: boolean) {
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!this.audioCtx) this.audioCtx = new Ctx();
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume();
+      }
+      const now = this.audioCtx.currentTime;
+      const gainLevel = Math.min(0.85, Math.max(0.08, (volumePct / 100) * 0.75));
+      const freqs =
+        soundName === 'Emergency Siren'
+          ? [740, 1220, 740, 1220]
+          : soundName === 'Classic Chime'
+            ? [523.25, 659.25, 783.99, 1046.5]
+            : [880, 1174.66, 1480];
+
+      freqs.forEach((f, idx) => {
+        if (!this.audioCtx) return;
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = soundName === 'Emergency Siren' ? 'sawtooth' : 'triangle';
+        const t0 = now + idx * 0.18;
+        osc.frequency.setValueAtTime(f, t0);
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.exponentialRampToValueAtTime(gainLevel, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.17);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.18);
+      });
+    } catch {
+      // Autoplay or AudioContext blocked before gesture
+    }
+
+    if (vibrate && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate([350, 150, 350, 150, 500]);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  start(opts: {
+    commandId?: string | null;
+    soundName: string;
+    volumePct: number;
+    repeating: boolean;
+    vibrate: boolean;
+    durationSeconds: number;
+    onAutoStop?: () => void;
+  }) {
+    this.stop();
+    this.isPlaying = true;
+    this.activeCommandId = opts.commandId ?? null;
+    this.playBurst(opts.soundName, opts.volumePct, opts.vibrate);
+
+    if (opts.repeating) {
+      this.loopTimer = window.setInterval(() => {
+        this.playBurst(opts.soundName, opts.volumePct, opts.vibrate);
+      }, 1300);
+    }
+
+    const ms = Math.max(5000, Math.min(300000, opts.durationSeconds * 1000));
+    this.stopTimeout = window.setTimeout(() => {
+      this.stop();
+      opts.onAutoStop?.();
+    }, ms);
+  }
+
+  stop() {
+    if (this.loopTimer !== null) {
+      window.clearInterval(this.loopTimer);
+      this.loopTimer = null;
+    }
+    if (this.stopTimeout !== null) {
+      window.clearTimeout(this.stopTimeout);
+      this.stopTimeout = null;
+    }
+    if ('vibrate' in navigator) {
+      try {
+        navigator.vibrate(0);
+      } catch {
+        // Ignore
+      }
+    }
+    this.isPlaying = false;
+    this.activeCommandId = null;
+  }
+}
+
+/**
+ * 100% on-device Web Audio microphone double-clap detector.
+ * Processes transient RMS spikes locally in RAM — zero audio recorded or sent to any server.
+ */
+export class RealMicClapDetector {
+  private stream: MediaStream | null = null;
+  private audioCtx: AudioContext | null = null;
+  private rafId: number | null = null;
+  private lastPeakAt = 0;
+  private lastTriggerAt = 0;
+  private noiseFloor = 0.015;
+  public active = false;
+
+  async start(opts: {
+    sensitivityPercent: number;
+    onLevel: (rms: number, noiseFloor: number) => void;
+    onClapDetected: (pattern: string) => void;
+  }): Promise<void> {
+    this.stop();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Microphone access is not supported on this browser.');
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+
+    this.stream = stream;
+    this.audioCtx = ctx;
+    this.active = true;
+    const buf = new Float32Array(analyser.fftSize);
+    let lastUiReport = 0;
+
+    const tick = () => {
+      if (!this.active) return;
+      analyser.getFloatTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i++) sumSq += buf[i] * buf[i];
+      const rms = Math.sqrt(sumSq / buf.length);
+
+      // Slow adaptive ambient noise floor
+      if (rms < this.noiseFloor * 2.2) {
+        this.noiseFloor = this.noiseFloor * 0.97 + Math.max(0.005, rms) * 0.03;
+      }
+
+      // Higher sensitivity => lower threshold multiplier
+      const mult = 5.5 - (opts.sensitivityPercent / 100) * 3.0; // ~2.5 to ~5.5
+      const threshold = Math.max(0.06, this.noiseFloor * mult);
+      const now = performance.now();
+
+      if (rms > threshold && now - this.lastTriggerAt > 2500) {
+        const delta = now - this.lastPeakAt;
+        if (delta >= 180 && delta <= 850) {
+          this.lastPeakAt = 0;
+          this.lastTriggerAt = now;
+          opts.onClapDetected('Double Clap (Live Mic)');
+        } else if (delta > 850 || this.lastPeakAt === 0) {
+          this.lastPeakAt = now;
+        }
+      }
+
+      if (now - lastUiReport > 350) {
+        lastUiReport = now;
+        opts.onLevel(rms, this.noiseFloor);
+      }
+
+      this.rafId = window.requestAnimationFrame(tick);
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  stop() {
+    this.active = false;
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.stream) {
+      this.stream.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+    }
+    if (this.audioCtx) {
+      void this.audioCtx.close().catch(() => undefined);
+      this.audioCtx = null;
+    }
+  }
+}

@@ -127,18 +127,32 @@ export const CompanionApi = {
       body: { email_or_phone, password },
     }),
 
-  registerDevice: (baseUrl: string, token: string, device_name: string, os_version: string) =>
+  registerDevice: (
+    baseUrl: string,
+    token: string,
+    device_name: string,
+    os_version: string,
+    opts?: {
+      device_model?: string;
+      platform?: 'android' | 'ios' | 'web';
+      battery_percent?: number | null;
+      network_status?: string | null;
+      push_token_ref?: string | null;
+      app_install_status?: string;
+    },
+  ) =>
     apiJson<{ device: PublicDevice; device_secret: string }>(baseUrl, '/v1/devices/register', {
       method: 'POST',
       token,
       body: {
         device_name,
-        device_model: 'Web Companion Browser',
-        platform: 'web',
+        device_model: opts?.device_model ?? 'Chrome App',
+        platform: opts?.platform ?? 'web',
         os_version,
-        push_token_ref: null,
-        network_status: 'Wi-Fi',
-        app_install_status: 'Web Companion',
+        push_token_ref: opts?.push_token_ref ?? `web-live-${Math.random().toString(36).slice(2)}`,
+        battery_percent: opts?.battery_percent ?? null,
+        network_status: opts?.network_status ?? (navigator.onLine ? 'Online' : 'Offline'),
+        app_install_status: opts?.app_install_status ?? 'Chrome PWA v3.0',
         permissions_ready: true,
       },
     }),
@@ -151,6 +165,18 @@ export const CompanionApi = {
       method: 'PATCH',
       token,
       body: patch,
+    }),
+
+  ackFindCommand: (
+    baseUrl: string,
+    token: string,
+    commandId: string,
+    payload: { target_device_id: string; device_secret: string; alert_started?: boolean },
+  ) =>
+    apiJson<{ command: FindCommand }>(baseUrl, `/v1/find-commands/${commandId}/ack`, {
+      method: 'POST',
+      token,
+      body: payload,
     }),
 
   renameDevice: (baseUrl: string, token: string, deviceId: string, device_name: string) =>
