@@ -14,7 +14,7 @@ import {
   type ActiveQrScanner,
 } from './qr.js';
 
-type Tab = 'dashboard' | 'dsp' | 'devices' | 'pair' | 'activity' | 'security';
+type Tab = 'home' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
 type ThemeMode = 'dark' | 'light';
 
 interface StoredSession {
@@ -131,7 +131,7 @@ const state: AppState = {
   session: loadSession(),
   theme: loadTheme(),
   avatarDataUrl: loadAvatar(),
-  activeTab: 'dashboard',
+  activeTab: 'home',
   devices: [],
   links: [],
   commands: [],
@@ -237,18 +237,18 @@ const BRAND_SVG = `
 
 function navIcon(kind: Tab): string {
   switch (kind) {
-    case 'dashboard':
+    case 'home':
       return `<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>`;
-    case 'dsp':
-      return `<svg viewBox="0 0 24 24"><path d="M3 12h3l2.5-6 4 12 2.5-6H21"/></svg>`;
     case 'devices':
-      return `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
-    case 'pair':
-      return `<svg viewBox="0 0 24 24"><path d="M7 8l-4 4 4 4M17 8l4 4-4 4M14 4l-4 16"/></svg>`;
+      return `<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>`;
+    case 'find':
+      return `<svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="2"/><path d="M8.5 14.5a5 5 0 0 1 0-7M15.5 7.5a5 5 0 0 1 0 7M5.5 17.5a9 9 0 0 1 0-13M18.5 4.5a9 9 0 0 1 0 13M12 13v8"/></svg>`;
+    case 'recovery':
+      return `<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 1 1 18.5 10c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>`;
     case 'activity':
-      return `<svg viewBox="0 0 24 24"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>`;
-    case 'security':
-      return `<svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/></svg>`;
+      return `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M6.5 14l3-3.5 3 2.5 5-5.5"/></svg>`;
+    case 'settings':
+      return `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
   }
 }
 
@@ -442,7 +442,7 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
                   ${
                     !isSelf && linked && me
                       ? `<button class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}">Ring</button>`
-                      : `<button class="action-link nav-jump" data-jump="pair">Manage</button>`
+                      : `<button class="action-link nav-jump" data-jump="devices">Manage</button>`
                   }
                 </td>
               </tr>
@@ -873,16 +873,71 @@ function renderActivityTab(): string {
   `;
 }
 
-function renderSecurityTab(): string {
+function renderRecoveryTab(): string {
+  const deviceRows =
+    state.devices.length === 0
+      ? `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No registered devices yet.</td></tr>`
+      : state.devices
+          .map((d) => {
+            const linked = state.links.find(
+              (l) => l.status === 'active' && (l.device_id === d.id || l.linked_device_id === d.id),
+            );
+            return `
+              <tr>
+                <td><strong>${escapeHtml(d.device_name)}</strong> <span class="muted">(${escapeHtml(d.platform)})</span></td>
+                <td><span class="status-pill ${d.has_push_token ? 'online' : 'offline'}">${d.has_push_token ? 'Reachable' : 'Offline / Web'}</span></td>
+                <td class="muted">${escapeHtml(fmtTime(d.last_seen_at))}</td>
+                <td>
+                  ${
+                    linked
+                      ? `<button class="btn btn-danger btn-revoke-link" data-link-id="${escapeHtml(linked.id)}" style="padding:5px 10px;font-size:12px;">Revoke Trust</button>`
+                      : `<button class="action-link nav-jump" data-jump="find">Ring Nearby</button>`
+                  }
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+
   return `
     <div class="panel-card glow-cyan">
-      <div class="card-eyebrow">PRIVACY &amp; ABUSE PREVENTION (FR-10)</div>
-      <h3 class="card-title" style="margin-bottom:8px;">Security Controls</h3>
-      <p class="muted" style="margin:0 0 14px;">
-        Signed in as <strong>${escapeHtml(state.session.email)}</strong> on <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
-        Acoustic DSP runs locally with zero audio retention. Remote commands enforce active trusted links, 15s cooldowns, short expiry, and signed target acknowledgements.
+      <div class="card-eyebrow">LOST-DEVICE RECOVERY CENTER</div>
+      <h3 class="card-title" style="margin-bottom:6px;">Honest Recovery &amp; Escalation</h3>
+      <p class="muted" style="margin:0 0 12px;">
+        Phone Finder excels at locating nearby misplaced devices via local sound triggers or remote ringing. If a phone is out of range, switched off, or potentially stolen, use your OS manufacturer recovery tools and immediately revoke trusted links below.
       </p>
       <div class="row">
+        <button class="btn nav-jump" data-jump="find">1. Trigger Loud Ring &amp; Torch</button>
+        <a class="btn btn-secondary" href="https://www.google.com/android/find" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">2. Google Find My Device (Android)</a>
+        <a class="btn btn-secondary" href="https://www.icloud.com/find" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">3. Apple Find My (iOS)</a>
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="card-eyebrow">LAST-KNOWN CONNECTION STATE</div>
+      <h3 class="card-title" style="margin-bottom:10px;">Device Reachability &amp; Emergency Trust Lock</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Device</th><th>Connection</th><th>Last Seen</th><th>Emergency Action</th></tr></thead>
+          <tbody>${deviceRows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderSettingsTab(): string {
+  return `
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow">PRIVACY &amp; PREFERENCES (FR-10)</div>
+      <h3 class="card-title" style="margin-bottom:8px;">Settings &amp; Security</h3>
+      <p class="muted" style="margin:0 0 14px;">
+        Profile: <strong>${PROFILE_NAME}</strong> (${escapeHtml(state.session.email)}) on <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
+        Acoustic DSP runs locally with zero audio retention. Remote commands enforce active trusted links, 15s cooldowns, short expiry, and signed acknowledgements.
+      </p>
+      <div class="row">
+        <button id="btn-settings-avatar" class="btn btn-secondary">Change Profile Picture (File Manager)</button>
+        <button id="btn-settings-theme" class="btn btn-secondary">Switch Theme (${state.theme === 'dark' ? 'Dark' : 'Light'})</button>
         <button id="btn-export-privacy" class="btn btn-secondary" ${state.busy ? 'disabled' : ''}>Export Account Data (JSON)</button>
         <button id="btn-delete-account" class="btn btn-danger" ${state.busy ? 'disabled' : ''}>Permanently Delete Account</button>
       </div>
@@ -892,36 +947,36 @@ function renderSecurityTab(): string {
 }
 
 function renderDashboardShell(): string {
-  const navItems: Array<{ id: Tab; label: string }> = [
-    { id: 'dashboard', label: 'Home' },
-    { id: 'dsp', label: 'Android Find Mode & DSP' },
-    { id: 'devices', label: 'My Device' },
-    { id: 'pair', label: 'Pair Trusted Device' },
-    { id: 'activity', label: 'Test Dashboard & Activity' },
-    { id: 'security', label: 'Security' },
+  const navItems: Array<{ id: Tab; label: string; subtitle: string }> = [
+    { id: 'home', label: 'Home', subtitle: 'Overview and quick actions' },
+    { id: 'devices', label: 'My Devices', subtitle: 'Manage connected phones' },
+    { id: 'find', label: 'Find Phone', subtitle: 'Remote ringing and sound detection' },
+    { id: 'recovery', label: 'Recovery', subtitle: 'Lost-device recovery' },
+    { id: 'activity', label: 'Activity', subtitle: 'Alerts and device history' },
+    { id: 'settings', label: 'Settings', subtitle: 'Privacy and preferences' },
   ];
 
-  const activeTitle = navItems.find((n) => n.id === state.activeTab)?.label ?? 'Home';
+  const activeNav = navItems.find((n) => n.id === state.activeTab) ?? navItems[0];
   const avatarInner = state.avatarDataUrl
     ? `<img src="${escapeHtml(state.avatarDataUrl)}" alt="${PROFILE_NAME} profile picture" />`
     : 'LM';
 
   const bodyHtml =
-    state.activeTab === 'dashboard'
+    state.activeTab === 'home'
       ? renderDashboardHome()
-      : state.activeTab === 'dsp'
-        ? renderDspTab()
-        : state.activeTab === 'devices'
-          ? renderDeviceInventoryCard(true)
-          : state.activeTab === 'pair'
-            ? renderPairTab()
+      : state.activeTab === 'devices'
+        ? `<div class="col-stack">${renderDeviceInventoryCard(true)}${renderPairTab()}</div>`
+        : state.activeTab === 'find'
+          ? `<div class="col-stack">${renderDspTab()}${renderDeviceInventoryCard(false)}</div>`
+          : state.activeTab === 'recovery'
+            ? renderRecoveryTab()
             : state.activeTab === 'activity'
               ? renderActivityTab()
-              : renderSecurityTab();
+              : renderSettingsTab();
 
   return `
     <div class="dashboard-layout">
-      <aside class="sidebar" aria-label="Vertical dashboard sidebar">
+      <aside class="sidebar" aria-label="Vertical navigation">
         <div class="sidebar-brand">
           ${BRAND_SVG}
           <span class="brand-wordmark"><span class="w-cyan">Phone</span> <span class="w-purple">Finder</span></span>
@@ -929,7 +984,7 @@ function renderDashboardShell(): string {
         ${navItems
           .map(
             (item) => `
-              <button class="nav-item ${state.activeTab === item.id ? 'active' : ''}" data-tab="${item.id}">
+              <button class="nav-item ${state.activeTab === item.id ? 'active' : ''}" data-tab="${item.id}" title="${item.subtitle}">
                 ${navIcon(item.id)}
                 <span>${item.label}</span>
               </button>
@@ -947,8 +1002,8 @@ function renderDashboardShell(): string {
       <main class="main-area">
         <header class="page-header">
           <div>
-            <div class="page-eyebrow">Phone Finder Management</div>
-            <h1 class="page-title">${activeTitle}</h1>
+            <div class="page-eyebrow">${activeNav.subtitle}</div>
+            <h1 class="page-title">${activeNav.label}</h1>
           </div>
           <div class="header-right">
             <div class="search-box">
@@ -981,6 +1036,9 @@ function attachHandlers() {
   document.getElementById('btn-pick-avatar')?.addEventListener('click', () => {
     (document.getElementById('avatar-file-input') as HTMLInputElement | null)?.click();
   });
+  document.getElementById('btn-settings-avatar')?.addEventListener('click', () => {
+    (document.getElementById('avatar-file-input') as HTMLInputElement | null)?.click();
+  });
 
   document.getElementById('avatar-file-input')?.addEventListener('change', (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -1001,11 +1059,13 @@ function attachHandlers() {
     reader.readAsDataURL(file);
   });
 
-  document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+  const toggleTheme = () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     applyTheme(state.theme);
     render();
-  });
+  };
+  document.getElementById('btn-theme-toggle')?.addEventListener('click', toggleTheme);
+  document.getElementById('btn-settings-theme')?.addEventListener('click', toggleTheme);
 
   document.getElementById('btn-refresh')?.addEventListener('click', () => void refreshAll());
 
@@ -1064,7 +1124,7 @@ function attachHandlers() {
   document.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       stopActiveScanner();
-      state.activeTab = (btn.dataset.tab as Tab) ?? 'dashboard';
+      state.activeTab = (btn.dataset.tab as Tab) ?? 'home';
       render();
     });
   });
@@ -1072,7 +1132,7 @@ function attachHandlers() {
   document.querySelectorAll<HTMLButtonElement>('.nav-jump').forEach((btn) => {
     btn.addEventListener('click', () => {
       stopActiveScanner();
-      state.activeTab = (btn.dataset.jump as Tab) ?? 'dashboard';
+      state.activeTab = (btn.dataset.jump as Tab) ?? 'home';
       render();
     });
   });
