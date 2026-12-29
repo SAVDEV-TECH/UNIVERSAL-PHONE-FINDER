@@ -499,19 +499,36 @@ function deviceLabelById(id: string): string {
   return dev ? `${dev.device_name} (${dev.device_model ?? dev.platform})` : `${id.slice(0, 8)}...`;
 }
 
-// Brand SVG Icon (cyan-to-purple ribbon delta)
+// Custom Universal Phone Finder Brand Emblem (Smartphone + Acoustic Radar Waves Squircle)
 const BRAND_SVG = `
-  <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
-      <linearGradient id="upfGrad" x1="4" y1="30" x2="32" y2="6" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#22d3ee"/>
-        <stop offset="0.55" stop-color="#6366f1"/>
-        <stop offset="1" stop-color="#c084fc"/>
+      <linearGradient id="upfBadgeGrad" x1="2" y1="34" x2="34" y2="2" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#06b6d4"/>
+        <stop offset="0.52" stop-color="#4f46e5"/>
+        <stop offset="1" stop-color="#a855f7"/>
       </linearGradient>
     </defs>
-    <path d="M18 5L30 29H23.5L18 17.2L12.5 29H6L18 5Z" fill="url(#upfGrad)"/>
-    <path d="M14 24.5H22" stroke="#0f1318" stroke-width="2.2" stroke-linecap="round"/>
+    <rect x="1" y="1" width="34" height="34" rx="10" fill="url(#upfBadgeGrad)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+    <!-- Left & Right Acoustic/Radar Waves -->
+    <path d="M9.6 14.2a5.4 5.4 0 0 0 0 7.6" stroke="rgba(255,255,255,0.88)" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M6.6 11.4a9.2 9.2 0 0 0 0 13.2" stroke="rgba(255,255,255,0.48)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M26.4 14.2a5.4 5.4 0 0 1 0 7.6" stroke="rgba(255,255,255,0.88)" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M29.4 11.4a9.2 9.2 0 0 1 0 13.2" stroke="rgba(255,255,255,0.48)" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- Center Smartphone Silhouette -->
+    <rect x="13" y="8" width="10" height="20" rx="2.8" fill="#ffffff"/>
+    <rect x="14.5" y="10.2" width="7" height="13.5" rx="1.2" fill="#0f172a" opacity="0.88"/>
+    <circle cx="18" cy="16.8" r="2.1" fill="#22d3ee"/>
+    <circle cx="18" cy="25.8" r="1" fill="#4f46e5"/>
   </svg>
+`;
+
+const BRAND_LOCKUP = `
+  ${BRAND_SVG}
+  <span class="brand-stack">
+    <span class="brand-super">Universal</span>
+    <span class="brand-wordmark">Phone Finder</span>
+  </span>
 `;
 
 function navIcon(kind: Tab): string {
@@ -582,11 +599,10 @@ function renderAuthView(): string {
     <div class="auth-wrap">
       <div class="panel-card glow-cyan auth-card">
         <div class="sidebar-brand" style="padding:0 0 16px;">
-          ${BRAND_SVG}
-          <span class="brand-wordmark"><span class="w-cyan">Phone</span> <span class="w-purple">Finder</span></span>
+          ${BRAND_LOCKUP}
         </div>
         <div class="card-eyebrow">MULTI-DEVICE CONTROL CENTRE</div>
-        <h2 class="card-title" style="margin-bottom:8px;">Sign In to Phone Finder</h2>
+        <h2 class="card-title" style="margin-bottom:8px;">Sign In to Universal Phone Finder</h2>
         <p class="muted" style="margin:0 0 16px;">
           Manage multiple Android &amp; iOS phones (Infinix, Tecno, Samsung, Pixel), trigger Remote Ring Mode, configure Custom Alarm Profiles, and track zero-audio Security Activity History.
         </p>
@@ -1715,8 +1731,7 @@ function renderDashboardShell(): string {
     <div class="dashboard-layout">
       <aside class="sidebar" aria-label="Vertical navigation">
         <div class="sidebar-brand">
-          ${BRAND_SVG}
-          <span class="brand-wordmark"><span class="w-cyan">Phone</span> <span class="w-purple">Finder</span></span>
+          ${BRAND_LOCKUP}
         </div>
         ${navItems
           .map(

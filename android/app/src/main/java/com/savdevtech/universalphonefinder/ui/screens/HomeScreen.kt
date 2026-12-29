@@ -107,7 +107,7 @@ fun HomeScreen(
         // Greeting + Device Health + Quick Find Hero Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("PHONE FINDER • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = FinderCyan, fontWeight = FontWeight.Bold)
+                Text("UNIVERSAL PHONE FINDER • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = FinderCyan, fontWeight = FontWeight.Bold)
                 Text("Hey, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${health.networkLabel}",
@@ -145,7 +145,7 @@ fun HomeScreen(
         }
 
         // Complete Production Modules Hub (Images 9 & 10)
-        Text("Phone Finder Modules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Universal Phone Finder Modules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ModuleTile(

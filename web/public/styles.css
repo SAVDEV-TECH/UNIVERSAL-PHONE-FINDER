@@ -93,28 +93,43 @@ body {
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 8px 20px;
+  gap: 11px;
+  padding: 4px 6px 20px;
 }
 
 .brand-mark {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
+  filter: drop-shadow(0 4px 12px rgba(34, 211, 238, 0.28));
+}
+
+.brand-stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.08;
+}
+
+.brand-super {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 1.9px;
+  text-transform: uppercase;
+  color: var(--cyan);
 }
 
 .brand-wordmark {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.2px;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  background: linear-gradient(90deg, var(--sky), var(--violet));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.brand-wordmark .w-cyan {
-  color: var(--sky);
-}
-
-.brand-wordmark .w-purple {
-  color: var(--violet);
+:root[data-theme="light"] .brand-mark {
+  filter: drop-shadow(0 4px 10px rgba(8, 145, 178, 0.22));
 }
 
 .nav-item {

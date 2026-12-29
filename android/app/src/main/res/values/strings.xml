@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Phone Finder</string>
+    <string name="app_name">Universal Phone Finder</string>
     <string name="channel_find_mode_name">Find Mode Listening</string>
     <string name="channel_find_mode_desc">Persistent indicator shown while Find Mode is actively listening for your clap pattern.</string>
     <string name="channel_alert_name">Phone Finder Alerts</string>
