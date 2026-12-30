@@ -64,7 +64,7 @@ export function createApp(options: CreateAppOptions) {
     res.status(200).json({
       status: 'ok',
       service: 'universal-phone-tracker-api',
-      version: '6.1.0',
+      version: '6.2.0',
       storage: storageMode,
       privacy_mode: 'no-ambient-audio-storage',
     });
@@ -96,9 +96,20 @@ export function createApp(options: CreateAppOptions) {
   // Serve bundled Web Companion Dashboard (including /.well-known/assetlinks.json for TWA)
   const publicDir = path.resolve(__dirname, '..', 'public');
   if (fs.existsSync(path.join(publicDir, 'index.html'))) {
-    app.use(express.static(publicDir, { extensions: ['html'], dotfiles: 'allow' }));
+    app.use(
+      express.static(publicDir, {
+        extensions: ['html'],
+        dotfiles: 'allow',
+        setHeaders: (res, filePath) => {
+          if (/\.(html|js|css|webmanifest|json)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      }),
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/v1/') || req.path.startsWith('/api/') || req.path === '/health') return next();
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(publicDir, 'index.html'));
     });
   }

@@ -271,7 +271,7 @@ function applyTheme(mode: ThemeMode) {
   document.documentElement.dataset.theme = mode;
   const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (themeMeta) {
-    themeMeta.content = mode === 'light' ? '#f4f7fb' : '#0f1318';
+    themeMeta.content = mode === 'light' ? '#f4f7fb' : '#070b14';
   }
 }
 
@@ -442,7 +442,7 @@ const rootEl = document.getElementById('app')!;
 let activeScanner: ActiveQrScanner | null = null;
 const alarmPlayer = new RealAlarmPlayer();
 const micDetector = new RealMicClapDetector();
-const pwaInstaller = new PwaInstallController(() => render());
+const pwaInstaller = new PwaInstallController(() => safeBackgroundRender());
 const liveGpsWatcher = new LiveGpsWatcher();
 const wakeLockCtrl = new ScreenWakeLockController();
 const lastZoneInsideState = new Map<string, boolean>();
@@ -588,7 +588,7 @@ async function refreshAll(silent = false) {
   if (!state.session.accessToken) return;
   if (!silent) {
     state.busy = true;
-    render();
+    safeBackgroundRender();
   }
   try {
     const { apiBaseUrl, accessToken } = state.session;
@@ -650,7 +650,7 @@ async function refreshAll(silent = false) {
     }
   } finally {
     if (!silent) state.busy = false;
-    render();
+    safeBackgroundRender();
   }
 }
 
@@ -670,28 +670,9 @@ function deviceLabelById(id: string): string {
   return dev ? `${dev.device_name} (${dev.device_model ?? dev.platform})` : `${id.slice(0, 8)}...`;
 }
 
-// Custom Universal Phone Tracker Brand Emblem (Smartphone + Acoustic Radar Waves Squircle)
+// Flagship Universal Phone Tracker App Icon (Glass GPS Locator Pin + Smartphone + Precision Radar Rings)
 const BRAND_SVG = `
-  <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <defs>
-      <linearGradient id="upfBadgeGrad" x1="2" y1="34" x2="34" y2="2" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#06b6d4"/>
-        <stop offset="0.52" stop-color="#4f46e5"/>
-        <stop offset="1" stop-color="#a855f7"/>
-      </linearGradient>
-    </defs>
-    <rect x="1" y="1" width="34" height="34" rx="10" fill="url(#upfBadgeGrad)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-    <!-- Left & Right Acoustic/Radar Waves -->
-    <path d="M9.6 14.2a5.4 5.4 0 0 0 0 7.6" stroke="rgba(255,255,255,0.88)" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M6.6 11.4a9.2 9.2 0 0 0 0 13.2" stroke="rgba(255,255,255,0.48)" stroke-width="1.5" stroke-linecap="round"/>
-    <path d="M26.4 14.2a5.4 5.4 0 0 1 0 7.6" stroke="rgba(255,255,255,0.88)" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M29.4 11.4a9.2 9.2 0 0 1 0 13.2" stroke="rgba(255,255,255,0.48)" stroke-width="1.5" stroke-linecap="round"/>
-    <!-- Center Smartphone Silhouette -->
-    <rect x="13" y="8" width="10" height="20" rx="2.8" fill="#ffffff"/>
-    <rect x="14.5" y="10.2" width="7" height="13.5" rx="1.2" fill="#0f172a" opacity="0.88"/>
-    <circle cx="18" cy="16.8" r="2.1" fill="#22d3ee"/>
-    <circle cx="18" cy="25.8" r="1" fill="#4f46e5"/>
-  </svg>
+  <img class="brand-mark" src="./icon-192.png?v=6.2" alt="Universal Phone Tracker" width="38" height="38" />
 `;
 
 const BRAND_LOCKUP = `
@@ -699,7 +680,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v6.1</span>
+      <span class="brand-ver">v6.2</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -3292,10 +3273,42 @@ function attachHandlers() {
   });
 }
 
+let pendingBackgroundRender = false;
+
+function isUserTypingInTextField(): boolean {
+  const el = document.activeElement;
+  if (el instanceof HTMLTextAreaElement) return true;
+  if (el instanceof HTMLInputElement) {
+    const t = (el.type || 'text').toLowerCase();
+    return ['text', 'search', 'email', 'password', 'url', 'tel', 'number'].includes(t);
+  }
+  return false;
+}
+
+function safeBackgroundRender() {
+  if (isUserTypingInTextField()) {
+    pendingBackgroundRender = true;
+    // If user is typing in search, surgically update device rows without disturbing the input!
+    const tbody = document.getElementById('inv-device-tbody');
+    if (tbody) {
+      const filtered = getFilteredDevices();
+      tbody.innerHTML = renderDeviceInventoryRowsHtml(filtered);
+      const countEl = document.getElementById('inv-device-count');
+      if (countEl) countEl.textContent = String(filtered.length);
+    }
+    return;
+  }
+  pendingBackgroundRender = false;
+  render();
+}
+
 function render() {
+  pendingBackgroundRender = false;
   const active = document.activeElement;
   const activeId =
     active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active.id : '';
+  const activeValue =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active.value : null;
   const selStart =
     active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
       ? active.selectionStart
@@ -3311,6 +3324,9 @@ function render() {
   if (activeId) {
     const nextEl = document.getElementById(activeId);
     if (nextEl instanceof HTMLInputElement || nextEl instanceof HTMLTextAreaElement) {
+      if (activeValue !== null && nextEl.value !== activeValue && nextEl.type !== 'file') {
+        nextEl.value = activeValue;
+      }
       nextEl.focus({ preventScroll: true });
       if (selStart !== null && selEnd !== null && nextEl.type !== 'range' && nextEl.type !== 'checkbox') {
         try {
@@ -3369,12 +3385,27 @@ document.addEventListener('click', (e) => {
   }
 });
 
+document.addEventListener('focusout', () => {
+  if (!pendingBackgroundRender) return;
+  window.setTimeout(() => {
+    if (pendingBackgroundRender && !isUserTypingInTextField()) {
+      pendingBackgroundRender = false;
+      render();
+    }
+  }, 120);
+});
+
 render();
 if (!state.avatarDataUrl) {
   void idbLoadAvatar().then((saved) => {
     if (saved && !state.avatarDataUrl) {
       state.avatarDataUrl = saved;
-      render();
+      const avatarImg = document.querySelector<HTMLImageElement>('#btn-pick-avatar img');
+      if (avatarImg) {
+        avatarImg.src = saved;
+      } else {
+        safeBackgroundRender();
+      }
     }
   });
 }
@@ -3382,7 +3413,7 @@ if (state.session.accessToken) {
   void refreshAll();
 }
 
-// v6.1 Real-Time Cross-Device Ring Listener (3s), Live Hardware Heartbeat (25s) & Live Automation Rule Evaluator
+// v6.2 Real-Time Cross-Device Ring Listener (3s), Live Hardware Heartbeat (25s) & Live Automation Rule Evaluator
 const handledIncomingCommands = new Set<string>();
 const lastAutoRuleRunMs = new Map<string, number>();
 let livePollBusy = false;

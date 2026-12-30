@@ -45,25 +45,25 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = FinderCyan,
-    onPrimary = Color(0xFF06161D),
-    primaryContainer = Color(0xFF112A36),
-    onPrimaryContainer = Color(0xFFCCF6FD),
-    secondary = FinderPurple,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF261C47),
-    onSecondaryContainer = Color(0xFFE9D5FF),
-    tertiary = FinderEmerald,
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF04131E),
+    primaryContainer = Color(0xFF0E2A42),
+    onPrimaryContainer = Color(0xFFE0F2FE),
+    secondary = Color(0xFFA78BFA),
+    onSecondary = Color(0xFF1A0D38),
+    secondaryContainer = Color(0xFF231A42),
+    onSecondaryContainer = Color(0xFFEDE9FE),
+    tertiary = Color(0xFF34D399),
     onTertiary = Color(0xFF052E16),
-    error = FinderAlertRed,
-    onError = Color.White,
-    background = FinderNavy,
-    onBackground = Color(0xFFF3F6FA),
-    surface = FinderSurfaceDark,
-    onSurface = Color(0xFFF3F6FA),
-    surfaceVariant = FinderSurfaceAltDark,
+    error = Color(0xFFFB7185),
+    onError = Color(0xFF2B0710),
+    background = Color(0xFF070B14),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF0F172A),
+    onSurface = Color(0xFFF8FAFC),
+    surfaceVariant = Color(0xFF162136),
     onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF2A3444)
+    outline = Color(0xFF26334A)
 )
 
 @Composable

@@ -12,8 +12,8 @@ android {
         applicationId = "com.savdevtech.universalphonefinder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "6.1.0"
+        versionCode = 9
+        versionName = "6.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

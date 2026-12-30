@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v6.1.0)'
+        description: 'Release tag (e.g. v6.2.0)'
         required: true
-        default: 'v6.1.0'
+        default: 'v6.2.0'
 
 permissions:
   contents: write
@@ -49,9 +49,10 @@ jobs:
           Installable Android APK (Android 8.0 / API 26+, verified on JUnit tests).
 
           ### What's New in ${TAG_NAME}
-          - **Instant Search Fix (v6.1)**: Typing a phone name or model in Search now filters smoothly without ever losing keyboard focus, plus a live quick-search dropdown & 1-tap clear button.
-          - **100% Universal Phone Tracker Branding (v6.1)**: Unified every screen, tab, notification, and button across Web & Android to **Universal Phone Tracker** and **Tracker Mode**.
-          - **Upgraded High-Contrast Light Theme (v6.1)**: Crisp porcelain & pure-white elevated cards, bright light-mode Pairing Wizard & Track My Device map, rich ocean-blue & indigo accents, and Material 3 light contrast polish on Android.
+          - **New Flagship App Icon (v6.2)**: Crisp glass GPS locator pin + smartphone + precision radar rings launcher icon across Android (`mdpi`–`xxxhdpi`, square & round) and Chrome App (PWA).
+          - **Redesigned Executive Obsidian Dark Theme (v6.2)**: Deep midnight-slate layers, clean elevation shadows, refined sapphire-indigo accents, and high-contrast typography across Android & Web.
+          - **Zero-Interruption Typing Fix (v6.2)**: Background refreshes and Service Worker updates no longer interrupt active inputs or close mobile keyboards, plus strict `no-cache` shell headers so Chrome updates instantly.
+          - **100% Universal Phone Tracker Branding & Polished Light Theme (v6.1)**: Unified every screen, tab, notification, and button across Web & Android to **Universal Phone Tracker** and **Tracker Mode**.
           - **Live Interactive Google Maps + Cloud Trusted Zones (v5.0)**: Real GPS plotting with Google Maps Advanced Markers, Live GPS Watch, Haversine geofencing, and Screen Wake Lock.
           - **Cloud Trusted People & Live Smart Automations (v6.0)**: Permanently synced emergency contacts, 1-tap emergency lost-device alert sharing, and cloud-synced When/Then automation rules.
           - **100% Real Devices & Cloud Firestore Persistence**: Zero fake demo devices or sample sessions; accounts and paired devices stay permanently saved in Google Cloud Firestore.

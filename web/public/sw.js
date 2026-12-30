@@ -1,17 +1,17 @@
-const CACHE_NAME = 'upt-pwa-v6-1';
+const CACHE_NAME = 'upt-pwa-v6-2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css',
-  '/app.js',
+  '/styles.css?v=6.2',
+  '/app.js?v=6.2',
   '/api.js',
   '/qr.js',
   '/deviceRuntime.js',
   '/mapsView.js',
   '/defaultAvatar.js',
-  '/manifest.webmanifest',
-  '/icon-192.png',
-  '/icon-512.png',
+  '/manifest.webmanifest?v=6.2',
+  '/icon-192.png?v=6.2',
+  '/icon-512.png?v=6.2',
   '/lematinho-avatar.jpg',
 ];
 
@@ -37,12 +37,12 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Always hit live network for API and health endpoints
-  if (url.pathname.startsWith('/v1/') || url.pathname === '/health') return;
+  // Always hit live network for API, maps config, and health endpoints
+  if (url.pathname.startsWith('/v1/') || url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
-  // Network-first with offline cache fallback so updates always appear immediately
+  // Network-first with no-store bypass so Chrome never serves stale JS/CSS/icons
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-store' })
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const clone = res.clone();
