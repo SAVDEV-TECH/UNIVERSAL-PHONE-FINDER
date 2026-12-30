@@ -835,4 +835,112 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
     }
+
+    // --- v7.1 Don't-Touch Anti-Theft Guard, 1-Tap Emergency SOS & Worldwide GPS ---
+    private val antiTheftGuard = app.antiTheftGuard
+    val antiTheftState: StateFlow<com.savdevtech.universalphonefinder.security.AntiTheftState> = antiTheftGuard.state
+
+    private val _lastGlobalFix = MutableStateFlow<com.savdevtech.universalphonefinder.location.GlobalFix?>(null)
+    val lastGlobalFix: StateFlow<com.savdevtech.universalphonefinder.location.GlobalFix?> = _lastGlobalFix.asStateFlow()
+
+    private val _globalStatusBanner = MutableStateFlow<String?>(null)
+    val globalStatusBanner: StateFlow<String?> = _globalStatusBanner.asStateFlow()
+
+    fun toggleAntiTheftGuard() {
+        val current = antiTheftGuard.state.value
+        if (current.isActiveOrArming) {
+            disarmAntiTheftGuard()
+        } else {
+            antiTheftGuard.arm(countdownSec = 3)
+            _globalStatusBanner.value = "Put your phone down — Don't-Touch & Unplug Guard arms in 3 seconds."
+            pushNotification(
+                com.savdevtech.universalphonefinder.data.NotificationCategory.SECURITY,
+                "Don't-Touch Anti-Theft arming",
+                "Motion & charger-unplug shield activating in 3 seconds."
+            )
+        }
+    }
+
+    fun disarmAntiTheftGuard() {
+        antiTheftGuard.disarm()
+        alertEngine.stopAlert()
+        _globalStatusBanner.value = "Don't-Touch Anti-Theft Guard disarmed."
+    }
+
+    fun locatePhoneWorldwide() {
+        val ctx = getApplication<Application>()
+        _globalStatusBanner.value = "Getting real worldwide GPS satellite fix..."
+        com.savdevtech.universalphonefinder.location.GlobalLocationHelper.captureGlobalFix(ctx) { fix, err ->
+            if (fix == null) {
+                _globalStatusBanner.value = err ?: "Could not obtain GPS fix yet."
+                return@captureGlobalFix
+            }
+            _lastGlobalFix.value = fix
+            prefs.locationSharingConsent = true
+            _lostMode.value = _lostMode.value.copy(lastKnownLocationHint = fix.label)
+            _globalStatusBanner.value = "Pinned worldwide: ${fix.label}"
+            syncFixToCloud(fix, isSos = false)
+        }
+    }
+
+    fun triggerEmergencySos(activityContext: Context) {
+        val ctx = getApplication<Application>()
+        val health = collectCurrentHealth()
+        val deviceLabel = "${health.manufacturer} ${health.model}"
+        _globalStatusBanner.value = "Sending 1-Tap Emergency SOS & grabbing worldwide GPS..."
+        com.savdevtech.universalphonefinder.location.GlobalLocationHelper.captureGlobalFix(ctx) { fix, _ ->
+            if (fix != null) {
+                _lastGlobalFix.value = fix
+                prefs.locationSharingConsent = true
+                _lostMode.value = _lostMode.value.copy(lastKnownLocationHint = fix.label)
+                syncFixToCloud(fix, isSos = true)
+            }
+            val msg = com.savdevtech.universalphonefinder.location.GlobalLocationHelper.buildSosShareMessage(
+                deviceName = deviceLabel,
+                batteryPercent = health.batteryPercent,
+                fix = fix
+            )
+            pushNotification(
+                com.savdevtech.universalphonefinder.data.NotificationCategory.ALERTS,
+                "Emergency SOS Broadcasted",
+                fix?.label ?: "SOS shared without GPS fix"
+            )
+            _globalStatusBanner.value = if (fix != null) {
+                "Emergency SOS ready & saved to cloud: ${fix.label}"
+            } else {
+                "Emergency SOS share opened (enable GPS for exact coordinates)."
+            }
+            try {
+                activityContext.startActivity(
+                    com.savdevtech.universalphonefinder.location.GlobalLocationHelper.buildShareIntent(msg)
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun syncFixToCloud(
+        fix: com.savdevtech.universalphonefinder.location.GlobalFix,
+        isSos: Boolean
+    ) {
+        val session = _companion.value.session
+        if (!session.isSignedIn || !session.isDeviceRegistered) return
+        val health = collectCurrentHealth()
+        viewModelScope.launch {
+            api.syncGlobalLocation(
+                baseUrl = session.apiBaseUrl,
+                token = session.accessToken,
+                deviceId = session.registeredDeviceId,
+                locationLabel = fix.label,
+                batteryPercent = health.batteryPercent,
+                networkStatus = health.networkLabel
+            ).onSuccess {
+                _globalStatusBanner.value = if (isSos) {
+                    "SOS saved to Cloud Firestore worldwide: ${fix.label}"
+                } else {
+                    "Worldwide GPS synced to Cloud: ${fix.label} (visible from any country)"
+                }
+            }
+        }
+    }
 }

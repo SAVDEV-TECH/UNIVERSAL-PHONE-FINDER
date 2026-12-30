@@ -84,7 +84,7 @@ export async function mountLiveDeviceMap(opts: {
 
   try {
     if (!loaderConfigured) {
-      setOptions({ key: apiKey, v: 'weekly', language: 'en', region: 'NG' });
+      setOptions({ key: apiKey, v: 'weekly', language: 'en' });
       loaderConfigured = true;
     }
 
@@ -93,17 +93,17 @@ export async function mountLiveDeviceMap(opts: {
     const { LatLngBounds } = (await importLibrary('core')) as google.maps.CoreLibrary;
 
     const hasRealTargets = pins.length > 0 || zones.length > 0;
-    // Default clean overview (Nigeria) with ZERO fake pins until real GPS is shared
+    // Worldwide global overview with ZERO fake pins until real GPS is shared anywhere on Earth
     const first = pins[0]
       ? { lat: pins[0].lat, lng: pins[0].lng }
       : zones[0]
         ? { lat: zones[0].lat, lng: zones[0].lng }
-        : { lat: 9.082, lng: 8.6753 };
+        : { lat: 15.0, lng: 15.0 };
 
     container.innerHTML = '';
     const map = new Map(container, {
       center: first,
-      zoom: hasRealTargets ? 15 : 6,
+      zoom: hasRealTargets ? 15 : 2,
       mapId,
       gestureHandling: 'greedy',
       internalUsageAttributionIds: ['gmp_git_agentskills_v1'],

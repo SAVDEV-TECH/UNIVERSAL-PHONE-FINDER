@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Camera: used ONLY when the user taps Scan Pairing QR Code -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Opt-in global GPS & network location: used ONLY when user taps Locate Worldwide or Emergency SOS -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Camera & flashlight torch are optional; app functions normally without camera hardware -->
     <uses-feature

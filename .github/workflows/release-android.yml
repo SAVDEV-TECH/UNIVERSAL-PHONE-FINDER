@@ -7,16 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v7.0.0)'
+        description: 'Release tag (e.g. v7.1.0)'
         required: true
-        default: 'v7.0.0'
+        default: 'v7.1.0'
 
 permissions:
   contents: write
 
 jobs:
   release-apk:
-    name: Build & Publish Universal Phone Tracker Android APK
+    name: Build & Publish Universal Phone Tracker Android APK & Play Store AAB
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,63 +30,53 @@ jobs:
         with:
           gradle-version: 8.8
 
-      - name: Run unit tests and assemble Android APK
+      - name: Run unit tests, assemble Android APK, and build Play Store AAB
         working-directory: android
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: gradle testDebugUnitTest assembleDebug bundleRelease --no-daemon
 
-      - name: Publish GitHub Release with installable APK
+      - name: Publish GitHub Release with installable APK & Play Store AAB
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           APK_OUT="UniversalPhoneTracker-${TAG_NAME}-android.apk"
+          AAB_OUT="UniversalPhoneTracker-${TAG_NAME}-playstore.aab"
+          ICON_OUT="play-store-icon-512.png"
           cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_OUT}"
-          SHA=$(sha256sum "${APK_OUT}" | awk '{print $1}')
+          cp android/app/build/outputs/bundle/release/app-release.aab "${AAB_OUT}"
+          cp android/play-store-icon-512.png "${ICON_OUT}"
+          SHA_APK=$(sha256sum "${APK_OUT}" | awk '{print $1}')
+          SHA_AAB=$(sha256sum "${AAB_OUT}" | awk '{print $1}')
 
           NOTES=$(cat <<EOF
-          ## Universal Phone Tracker ${TAG_NAME} (Android)
+          ## Universal Phone Tracker ${TAG_NAME} (Android APK + Google Play Store AAB)
 
-          Installable Android APK (Android 8.0 / API 26+, verified on JUnit tests).
+          Installable Android APK + Google Play Store App Bundle (\`.aab\`) + 512x512 Executive Gold Globe Store Icon (Android 8.0 / API 26+, verified on JUnit tests).
 
           ### What's New in ${TAG_NAME}
-          - **Don't-Touch & Charger-Unplug Anti-Theft Alarm (v7.0)**: Real motion/accelerometer + charger-unplug sensor protection with a 3-second arming countdown and loud Emergency Siren until disarmed.
-          - **1-Tap Emergency SOS + Live GPS Broadcast (v7.0)**: Grabs real GPS coordinates, saves to Cloud Firestore, vibrates, and shares your live Google Maps pin + battery % via WhatsApp / Share Sheet.
-          - **Super-Easy 6-Tile Home Action Pad & Mobile Bottom App Bar (v7.0)**: Native-app feel on phones with 1-tap Install App, Share App Link, and a sleek 5-tab mobile bottom bar.
-          - **Official Custom Cloud URL Built In (v7.0)**: Pre-configured out of the box with \`https://universal-phone-tracker.cloud.run\`.
-          - **Real Live Google Maps Everywhere (v6.3)**: Interactive Google Map across Home, Track Phone, and Recovery with 1-tap **Locate This Phone Now**, **Auto-Track Live**, **Google Maps Directions**, and **WhatsApp Location Share**.
-          - **Simple Plain-English Experience (v6.3)**: Easy 3-step Quick-Start guide on Home, clean Email+Password sign-in, 1-tap **Copy App Link for 2nd Phone**, and plain everyday labels with zero confusing jargon.
-          - **New Flagship App Icon & Executive Obsidian Dark Theme (v6.2)**: Crisp glass GPS locator pin + smartphone radar icon across Android & Web, sleek dark/light themes, and zero-interruption typing.
-          - **Live Interactive Google Maps + Cloud Trusted Zones (v5.0)**: Real GPS plotting with Google Maps Advanced Markers, Live GPS Watch, Haversine geofencing, and Screen Wake Lock.
-          - **Cloud Trusted People & Live Smart Automations (v6.0)**: Permanently synced emergency contacts, 1-tap emergency lost-device alert sharing, and cloud-synced When/Then automation rules.
-          - **100% Real Devices & Cloud Firestore Persistence**: Zero fake demo devices or sample sessions; accounts and paired devices stay permanently saved in Google Cloud Firestore.
-          - **Real-Time Cross-Device Ringing & Installable Chrome App (PWA)**: Ring your Android or Chrome App phone in real time with Web Audio/Alarm + Vibration, or install straight from Chrome.
-          - **10-Step Professional Guided Onboarding** (Account, 2FA, Device Registration, Permissions, Local Alarm Test & QR Pairing)
-          - **Home Dashboard** with Lematinho's permanent profile picture, live Device Health %, and Tracker Mode quick controls
-          - **Local On-Device Sound Detection (Zero Audio Stored)**: Double Clap, Triple Clap, Whistle (P1), Finger Snap (P1)
-          - **Smart Device Pairing**: QR Code generator, ZXing Camera Scanner, 6-digit expiring codes & explicit approval
-          - **Lost Phone Recovery**: Lost Phone Mode lock-screen preview, Last Known offline info, Opt-in Trusted Zones & Google/Apple escalation
-          - **Smart Automation**: Visual \`When ... / And ... / Then ...\` flow builder
-          - **Trusted People System**: Family & emergency contacts with per-person permissions & instant revocation
-          - **Notification Centre**: Categorized \`Today\` / \`Earlier\` event inbox
-          - **System Diagnostics & Testing Centre**: Real-time Android Battery, Temp, RAM, Network & OEM battery whitelist health
-          - **Security Centre**: 2FA, Session Management + Remote Sign-Out, TLS/HMAC-SHA256 safeguards & account deletion
-          - **Settings**: Dark / Light / System themes, Custom Alarm Profiles & File Manager avatar picker
+          - **Executive Gold Globe Flagship Icon (v7.1)**: Brand-new brushed champagne-gold & electric cyan worldwide globe GPS pin icon across Android launcher, Web PWA, and 512x512 Play Store listing asset.
+          - **Native Android Don't-Touch & Charger-Unplug Anti-Theft Guard (v7.1)**: Built straight into the Android APK using real Android \`SensorManager\` accelerometer + charger-unplug \`BroadcastReceiver\`, with a 3-second arming countdown and full alarm siren + vibration + flashlight until disarmed.
+          - **Native Android 1-Tap Emergency SOS + Global Share (v7.1)**: Grabs real worldwide GPS coordinates, syncs to Cloud Firestore, and opens Android's Share Sheet (WhatsApp / SMS) with your live Google Maps pin + battery %.
+          - **Worldwide Global Tracking — Anywhere, Anytime (v7.1)**: Locate and ring your phones from **any country on Earth** over GPS satellites + Wi-Fi or mobile data roaming, with cross-country Google Maps display and live global distance calculation.
+          - **Google Play Store App Bundle (\`.aab\`) Included (v7.1)**: Includes \`${AAB_OUT}\` and \`${ICON_OUT}\` ready for Google Play Console upload (see \`docs/CHROME_APP_AND_PLAY_STORE_GUIDE.md\`).
+          - **Official Custom Cloud URL Built In**: Connects automatically to \`https://universal-phone-tracker.cloud.run\`.
 
           ### How to Install on Your Android Phone (Tecno, Infinix, Samsung, Xiaomi, Pixel)
           1. Tap **\`${APK_OUT}\`** under **Assets** below to download it.
           2. Open the downloaded file from your Downloads / File Manager.
           3. If prompted, allow **Install unknown apps** for your browser or File Manager, then tap **Install**.
-          4. Open **Universal Phone Tracker** and follow the 10-step guided setup.
+          4. Open **Universal Phone Tracker** — or install the Chrome App at https://universal-phone-tracker.cloud.run for **automatic zero-download updates**.
 
-          **SHA-256**: \`${SHA}\`
+          **APK SHA-256**: \`${SHA_APK}\`
+          **Play Store AAB SHA-256**: \`${SHA_AAB}\`
           EOF
           )
 
           if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
-            gh release upload "${TAG_NAME}" "${APK_OUT}" --clobber
-            gh release edit "${TAG_NAME}" --title "Universal Phone Tracker ${TAG_NAME} — Android App" --notes "${NOTES}"
+            gh release upload "${TAG_NAME}" "${APK_OUT}" "${AAB_OUT}" "${ICON_OUT}" --clobber
+            gh release edit "${TAG_NAME}" --title "Universal Phone Tracker ${TAG_NAME} — Android APK & Play Store Bundle" --notes "${NOTES}"
           else
-            gh release create "${TAG_NAME}" "${APK_OUT}" \
-              --title "Universal Phone Tracker ${TAG_NAME} — Android App" \
+            gh release create "${TAG_NAME}" "${APK_OUT}" "${AAB_OUT}" "${ICON_OUT}" \
+              --title "Universal Phone Tracker ${TAG_NAME} — Android APK & Play Store Bundle" \
               --notes "${NOTES}"
           fi

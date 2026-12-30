@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Universal Phone Tracker v7.0</title>
-    <meta name="description" content="Real-time multi-device Universal Phone Tracker with Google Maps GPS view, Don't-Touch Anti-Theft Alarm, 1-Tap Emergency SOS, remote alarm ringing, QR pairing, and zero-audio local clap detection." />
+    <title>Universal Phone Tracker v7.1</title>
+    <meta name="description" content="Worldwide Universal Phone Tracker with real Google Maps GPS anywhere on Earth, Don't-Touch Anti-Theft Alarm, 1-Tap Emergency SOS, remote alarm ringing, QR pairing, and zero-audio local clap detection." />
     <meta name="theme-color" content="#070b14" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Universal Phone Tracker" />
-    <link rel="manifest" href="./manifest.webmanifest?v=7.0" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=7.0" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=7.0" />
-    <link rel="stylesheet" href="./styles.css?v=7.0.1" />
+    <link rel="manifest" href="./manifest.webmanifest?v=7.1" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=7.1" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=7.1" />
+    <link rel="stylesheet" href="./styles.css?v=7.1" />
   </head>
   <body>
     <div id="app" class="app-shell">
@@ -20,7 +20,7 @@
     </div>
     <script>window.process = { env: { NODE_ENV: 'production' } };</script>
     <script type="importmap">{ "imports": { "@googlemaps/js-api-loader": "/vendor/js-api-loader/index.js" } }</script>
-    <script type="module" src="./app.js?v=7.0"></script>
+    <script type="module" src="./app.js?v=7.1"></script>
     <script>
       if ('serviceWorker' in navigator) {
         let reloadedForSw = false;
@@ -30,7 +30,7 @@
           window.location.reload();
         });
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js?v=7.0.1', { updateViaCache: 'none' }).catch(() => {});
+          navigator.serviceWorker.register('/sw.js?v=7.1', { updateViaCache: 'none' }).catch(() => {});
         });
       }
     </script>

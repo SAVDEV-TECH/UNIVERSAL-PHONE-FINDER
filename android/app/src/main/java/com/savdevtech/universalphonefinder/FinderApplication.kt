@@ -8,6 +8,7 @@ import com.savdevtech.universalphonefinder.alert.AlertEngine
 import com.savdevtech.universalphonefinder.data.CompanionApiClient
 import com.savdevtech.universalphonefinder.data.PreferencesRepository
 import com.savdevtech.universalphonefinder.data.TestMetricsStore
+import com.savdevtech.universalphonefinder.security.AntiTheftGuard
 
 class FinderApplication : Application() {
 
@@ -19,6 +20,8 @@ class FinderApplication : Application() {
         private set
     lateinit var companionApiClient: CompanionApiClient
         private set
+    lateinit var antiTheftGuard: AntiTheftGuard
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,6 +29,19 @@ class FinderApplication : Application() {
         testMetricsStore = TestMetricsStore(this)
         alertEngine = AlertEngine(this)
         companionApiClient = CompanionApiClient()
+        antiTheftGuard = AntiTheftGuard(this) { reason ->
+            val current = preferencesRepository.getAlertSettings()
+            alertEngine.startAlert(
+                settings = current.copy(
+                    soundEnabled = true,
+                    vibrationEnabled = true,
+                    torchEnabled = alertEngine.hasFlashHardware(),
+                    boostAlarmVolume = true,
+                    autoStopSeconds = 120
+                ),
+                sourceLabel = "Anti-Theft Siren: $reason"
+            )
+        }
         createNotificationChannels()
     }
 

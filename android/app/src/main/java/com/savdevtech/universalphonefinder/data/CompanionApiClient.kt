@@ -137,6 +137,28 @@ class CompanionApiClient {
         }
     ).map { json -> parseDevice(json.getJSONObject("device")) }
 
+    suspend fun syncGlobalLocation(
+        baseUrl: String,
+        token: String,
+        deviceId: String,
+        locationLabel: String,
+        batteryPercent: Int,
+        networkStatus: String
+    ): Result<RemoteDeviceDto> = requestJson(
+        method = "PATCH",
+        baseUrl = baseUrl,
+        path = "/v1/devices/$deviceId",
+        token = token,
+        body = JSONObject().apply {
+            put("location_sharing_enabled", true)
+            put("last_known_location", locationLabel)
+            put("battery_percent", batteryPercent)
+            put("network_status", networkStatus)
+            put("app_install_status", "Android APK v7.1")
+            put("heartbeat", true)
+        }
+    ).map { json -> parseDevice(json.getJSONObject("device")) }
+
     suspend fun createPairingCode(baseUrl: String, token: String, deviceId: String): Result<PairingCodeDto> =
         requestJson("POST", baseUrl, "/v1/devices/$deviceId/pairing-codes", token, JSONObject()).map { json ->
             PairingCodeDto(

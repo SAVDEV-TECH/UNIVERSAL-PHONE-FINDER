@@ -535,7 +535,7 @@ async function ensureCurrentDeviceRegistered() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v7.1' : 'Chrome Web v7.1',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     }).catch(() => undefined);
@@ -553,7 +553,7 @@ async function ensureCurrentDeviceRegistered() {
       platform: info.platform,
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v7.1' : 'Chrome Web v7.1',
     },
   );
   state.session.companionDeviceId = res.device.id;
@@ -672,9 +672,9 @@ function deviceLabelById(id: string): string {
   return dev ? `${dev.device_name} (${dev.device_model ?? dev.platform})` : `${id.slice(0, 8)}...`;
 }
 
-// Flagship Universal Phone Tracker App Icon (Glass GPS Locator Pin + Smartphone + Precision Radar Rings)
+// Flagship Universal Phone Tracker App Icon (Executive Gold Globe + Precision GPS Pin)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=7.0" alt="Universal Phone Tracker" width="38" height="38" />
+  <img class="brand-mark" src="./icon-192.png?v=7.1" alt="Universal Phone Tracker" width="38" height="38" />
 `;
 
 const BRAND_LOCKUP = `
@@ -682,7 +682,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v7.0</span>
+      <span class="brand-ver">v7.1</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -1085,12 +1085,27 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
   `;
 }
 
+function formatWorldwideDistance(lat1: number, lng1: number, lat2: number, lng2: number): string {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  const km = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  if (km < 1) return `${Math.round(km * 1000)} m away`;
+  if (km < 100) return `${km.toFixed(1)} km away`;
+  return `${Math.round(km).toLocaleString()} km away`;
+}
+
 function renderHomeGreetingAndConnections(): string {
   const today = new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   const onlineCount = state.devices.filter((d) => getDeviceTelemetry(d).online).length;
-  const healthPct = state.devices.length > 0 ? Math.round((onlineCount / state.devices.length) * 100) : 100;
   const quickTarget = state.devices.find((d) => d.id !== state.session.companionDeviceId && isDeviceLinkedToCompanion(d.id))
     ?? state.devices.find((d) => d.id !== state.session.companionDeviceId);
+  const selfDevice = state.devices.find((d) => d.id === state.session.companionDeviceId);
+  const selfCoords = selfDevice?.location_sharing_enabled ? parseLatLng(selfDevice.last_known_location) : null;
   const hasRealGps = state.devices.some((d) => d.location_sharing_enabled && Boolean(parseLatLng(d.last_known_location)));
   const hasPairedPhone = state.links.some((l) => l.status === 'active');
 
@@ -1099,6 +1114,10 @@ function renderHomeGreetingAndConnections(): string {
     .map((d) => {
       const t = getDeviceTelemetry(d);
       const coords = d.location_sharing_enabled ? parseLatLng(d.last_known_location) : null;
+      const distLabel =
+        !t.isSelf && coords && selfCoords
+          ? ` • ${formatWorldwideDistance(selfCoords.lat, selfCoords.lng, coords.lat, coords.lng)}`
+          : '';
       return `
         <div class="conn-tile ${t.online ? 'online' : ''} btn-open-detail" data-dev-id="${escapeHtml(d.id)}" role="button" tabindex="0">
           <div class="conn-tile-top">
@@ -1108,7 +1127,7 @@ function renderHomeGreetingAndConnections(): string {
           <div>
             <strong>${escapeHtml(d.device_name)}</strong>
             <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)}${t.isSelf ? ' • This Phone' : ''}</div>
-            <div class="muted" style="font-size:11px;margin-top:2px;">${coords ? 'GPS Location Ready' : 'Tap Locate Now to share GPS'}</div>
+            <div class="muted" style="font-size:11px;margin-top:2px;">${coords ? `Worldwide GPS Ready${distLabel}` : 'Tap Locate My Phone to pin GPS'}</div>
           </div>
           <div class="row" style="justify-content:space-between;margin-top:auto;">
             ${renderBatteryPill(t.battery)}
@@ -1130,16 +1149,17 @@ function renderHomeGreetingAndConnections(): string {
   return `
     <div class="greet-card">
       <div>
-        <div class="card-eyebrow">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE</div>
+        <div class="card-eyebrow">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE • WORLDWIDE GPS</div>
         <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
-        <div class="muted">Everything is 1 tap away — locate on real Google Maps, protect against theft, send Emergency SOS, or ring any phone.</div>
+        <div class="muted">Track &amp; ring your phones from any country, anytime — installed Chrome App updates automatically!</div>
       </div>
       <div class="row">
         ${
           !pwaInstaller.installed
             ? `<button type="button" class="btn btn-install-pwa">Install App on Phone</button>`
-            : `<span class="status-pill online">App Installed</span>`
+            : `<span class="status-pill online">App Installed (Auto-Updates)</span>`
         }
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v7.1.0-android.apk" target="_blank" rel="noopener">Android APK (v7.1)</a>
         <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
     </div>
@@ -3274,7 +3294,7 @@ function attachHandlers() {
           platform: info.platform,
           battery_percent: info.batteryPercent,
           network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-          app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
+          app_install_status: info.isStandalonePwa ? 'Chrome App v7.1' : 'Chrome Web v7.1',
         },
       );
       state.session.companionDeviceId = res.device.id;
@@ -3808,7 +3828,7 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v7.1' : 'Chrome Web v7.1',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });
