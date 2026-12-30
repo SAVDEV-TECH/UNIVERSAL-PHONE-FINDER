@@ -512,4 +512,107 @@ export class PostgresRepository implements Repository {
     if (!z || z.user_id !== userId) return false;
     return this.pgZonesFallback.delete(id);
   }
+
+  private pgPeopleFallback = new Map<string, import('../types.js').TrustedPersonRecord>();
+  private pgRulesFallback = new Map<string, import('../types.js').AutomationRuleRecord>();
+
+  async createTrustedPerson(input: {
+    userId: string;
+    name: string;
+    relationship: string;
+    contact: string;
+    canRing: boolean;
+    canViewLastKnown: boolean;
+    receiveLostAlerts: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedPersonRecord> {
+    const person: import('../types.js').TrustedPersonRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      relationship: input.relationship,
+      contact: input.contact,
+      can_ring: input.canRing,
+      can_view_last_known: input.canViewLastKnown,
+      receive_lost_alerts: input.receiveLostAlerts,
+      created_at: input.nowIso,
+    };
+    this.pgPeopleFallback.set(person.id, person);
+    return { ...person };
+  }
+
+  async listTrustedPeopleByUser(userId: string): Promise<import('../types.js').TrustedPersonRecord[]> {
+    return [...this.pgPeopleFallback.values()].filter((p) => p.user_id === userId);
+  }
+
+  async updateTrustedPerson(
+    id: string,
+    userId: string,
+    patch: { canRing?: boolean; canViewLastKnown?: boolean; receiveLostAlerts?: boolean },
+  ): Promise<import('../types.js').TrustedPersonRecord | null> {
+    const p = this.pgPeopleFallback.get(id);
+    if (!p || p.user_id !== userId) return null;
+    const updated = {
+      ...p,
+      can_ring: patch.canRing ?? p.can_ring,
+      can_view_last_known: patch.canViewLastKnown ?? p.can_view_last_known,
+      receive_lost_alerts: patch.receiveLostAlerts ?? p.receive_lost_alerts,
+    };
+    this.pgPeopleFallback.set(id, updated);
+    return { ...updated };
+  }
+
+  async deleteTrustedPerson(id: string, userId: string): Promise<boolean> {
+    const p = this.pgPeopleFallback.get(id);
+    if (!p || p.user_id !== userId) return false;
+    return this.pgPeopleFallback.delete(id);
+  }
+
+  async createAutomationRule(input: {
+    userId: string;
+    name: string;
+    whenTrigger: import('../types.js').AutomationTriggerType;
+    thenAction: import('../types.js').AutomationActionType;
+    enabled: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').AutomationRuleRecord> {
+    const rule: import('../types.js').AutomationRuleRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      when_trigger: input.whenTrigger,
+      then_action: input.thenAction,
+      enabled: input.enabled,
+      last_triggered_at: null,
+      created_at: input.nowIso,
+    };
+    this.pgRulesFallback.set(rule.id, rule);
+    return { ...rule };
+  }
+
+  async listAutomationRulesByUser(userId: string): Promise<import('../types.js').AutomationRuleRecord[]> {
+    return [...this.pgRulesFallback.values()].filter((r) => r.user_id === userId);
+  }
+
+  async updateAutomationRule(
+    id: string,
+    userId: string,
+    patch: { enabled?: boolean; lastTriggeredAt?: string | null },
+  ): Promise<import('../types.js').AutomationRuleRecord | null> {
+    const r = this.pgRulesFallback.get(id);
+    if (!r || r.user_id !== userId) return null;
+    const updated = {
+      ...r,
+      enabled: patch.enabled ?? r.enabled,
+      last_triggered_at: patch.lastTriggeredAt !== undefined ? patch.lastTriggeredAt : r.last_triggered_at,
+    };
+    this.pgRulesFallback.set(id, updated);
+    return { ...updated };
+  }
+
+  async deleteAutomationRule(id: string, userId: string): Promise<boolean> {
+    const r = this.pgRulesFallback.get(id);
+    if (!r || r.user_id !== userId) return false;
+    return this.pgRulesFallback.delete(id);
+  }
 }

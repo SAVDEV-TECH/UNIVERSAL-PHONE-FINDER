@@ -153,6 +153,37 @@ export interface TrustedZoneRecord {
   created_at: string;
 }
 
+export interface TrustedPersonRecord {
+  id: string;
+  user_id: string;
+  name: string;
+  relationship: string;
+  contact: string;
+  can_ring: boolean;
+  can_view_last_known: boolean;
+  receive_lost_alerts: boolean;
+  created_at: string;
+}
+
+export type AutomationTriggerType =
+  | 'battery_below_15'
+  | 'double_clap_detected'
+  | 'lost_mode_reconnected'
+  | 'left_trusted_zone';
+
+export type AutomationActionType = 'save_gps_snapshot' | 'trigger_loud_alarm' | 'send_notification';
+
+export interface AutomationRuleRecord {
+  id: string;
+  user_id: string;
+  name: string;
+  when_trigger: AutomationTriggerType;
+  then_action: AutomationActionType;
+  enabled: boolean;
+  last_triggered_at: string | null;
+  created_at: string;
+}
+
 export function toPublicDevice(d: Device): PublicDevice {
   return {
     id: d.id,
@@ -164,7 +195,7 @@ export function toPublicDevice(d: Device): PublicDevice {
     has_push_token: Boolean(d.push_token_ref),
     battery_percent: d.battery_percent ?? null,
     network_status: d.network_status ?? (d.push_token_ref ? 'Online' : 'Offline'),
-    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Chrome App v5.0' : 'Installed v5.0'),
+    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Chrome App v6.0' : 'Installed v6.0'),
     permissions_ready: d.permissions_ready ?? Boolean(d.push_token_ref),
     location_sharing_enabled: d.location_sharing_enabled ?? false,
     last_known_location: d.location_sharing_enabled ? (d.last_known_location ?? null) : null,

@@ -152,7 +152,7 @@ export const CompanionApi = {
         push_token_ref: opts?.push_token_ref ?? `web-live-${Math.random().toString(36).slice(2)}`,
         battery_percent: opts?.battery_percent ?? null,
         network_status: opts?.network_status ?? (navigator.onLine ? 'Online' : 'Offline'),
-        app_install_status: opts?.app_install_status ?? 'Chrome PWA v4.0',
+        app_install_status: opts?.app_install_status ?? 'Chrome PWA v6.0',
         permissions_ready: true,
       },
     }),
@@ -304,6 +304,70 @@ export const CompanionApi = {
       method: 'DELETE',
       token,
     }),
+
+  listTrustedPeople: (baseUrl: string, token: string) =>
+    apiJson<{ people: CloudTrustedPerson[] }>(baseUrl, '/v1/trusted-people', { token }),
+
+  createTrustedPerson: (
+    baseUrl: string,
+    token: string,
+    payload: {
+      name: string;
+      relationship: string;
+      contact: string;
+      can_ring?: boolean;
+      can_view_last_known?: boolean;
+      receive_lost_alerts?: boolean;
+    },
+  ) =>
+    apiJson<{ person: CloudTrustedPerson }>(baseUrl, '/v1/trusted-people', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  deleteTrustedPerson: (baseUrl: string, token: string, personId: string) =>
+    apiJson<{ deleted: boolean }>(baseUrl, `/v1/trusted-people/${personId}`, {
+      method: 'DELETE',
+      token,
+    }),
+
+  listAutomations: (baseUrl: string, token: string) =>
+    apiJson<{ rules: CloudAutomationRule[] }>(baseUrl, '/v1/automations', { token }),
+
+  createAutomation: (
+    baseUrl: string,
+    token: string,
+    payload: {
+      name: string;
+      when_trigger: 'battery_below_15' | 'double_clap_detected' | 'lost_mode_reconnected' | 'left_trusted_zone';
+      then_action: 'save_gps_snapshot' | 'trigger_loud_alarm' | 'send_notification';
+      enabled?: boolean;
+    },
+  ) =>
+    apiJson<{ rule: CloudAutomationRule }>(baseUrl, '/v1/automations', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  updateAutomation: (
+    baseUrl: string,
+    token: string,
+    ruleId: string,
+    patch: { enabled?: boolean; last_triggered_at?: string | null },
+  ) =>
+    apiJson<{ rule: CloudAutomationRule }>(baseUrl, `/v1/automations/${ruleId}`, {
+      method: 'PATCH',
+      token,
+      body: patch,
+    }),
+
+  deleteAutomation: (baseUrl: string, token: string, ruleId: string) =>
+    apiJson<{ deleted: boolean }>(baseUrl, `/v1/automations/${ruleId}`, {
+      method: 'DELETE',
+      token,
+    }),
 };
 
 export interface CloudTrustedZone {
@@ -315,5 +379,28 @@ export interface CloudTrustedZone {
   radius_meters: number;
   notify_on_enter: boolean;
   notify_on_leave: boolean;
+  created_at: string;
+}
+
+export interface CloudTrustedPerson {
+  id: string;
+  user_id: string;
+  name: string;
+  relationship: string;
+  contact: string;
+  can_ring: boolean;
+  can_view_last_known: boolean;
+  receive_lost_alerts: boolean;
+  created_at: string;
+}
+
+export interface CloudAutomationRule {
+  id: string;
+  user_id: string;
+  name: string;
+  when_trigger: 'battery_below_15' | 'double_clap_detected' | 'lost_mode_reconnected' | 'left_trusted_zone';
+  then_action: 'save_gps_snapshot' | 'trigger_loud_alarm' | 'send_notification';
+  enabled: boolean;
+  last_triggered_at: string | null;
   created_at: string;
 }

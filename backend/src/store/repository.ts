@@ -157,4 +157,40 @@ export interface Repository {
     patch: { name?: string; radiusMeters?: number; notifyOnEnter?: boolean; notifyOnLeave?: boolean },
   ): Promise<import('../types.js').TrustedZoneRecord | null>;
   deleteTrustedZone(id: string, userId: string): Promise<boolean>;
+
+  // TrustedPerson (cloud-synced family & emergency contacts)
+  createTrustedPerson(input: {
+    userId: string;
+    name: string;
+    relationship: string;
+    contact: string;
+    canRing: boolean;
+    canViewLastKnown: boolean;
+    receiveLostAlerts: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedPersonRecord>;
+  listTrustedPeopleByUser(userId: string): Promise<import('../types.js').TrustedPersonRecord[]>;
+  updateTrustedPerson(
+    id: string,
+    userId: string,
+    patch: { canRing?: boolean; canViewLastKnown?: boolean; receiveLostAlerts?: boolean },
+  ): Promise<import('../types.js').TrustedPersonRecord | null>;
+  deleteTrustedPerson(id: string, userId: string): Promise<boolean>;
+
+  // AutomationRule (cloud-synced When/Then smart rules)
+  createAutomationRule(input: {
+    userId: string;
+    name: string;
+    whenTrigger: import('../types.js').AutomationTriggerType;
+    thenAction: import('../types.js').AutomationActionType;
+    enabled: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').AutomationRuleRecord>;
+  listAutomationRulesByUser(userId: string): Promise<import('../types.js').AutomationRuleRecord[]>;
+  updateAutomationRule(
+    id: string,
+    userId: string,
+    patch: { enabled?: boolean; lastTriggeredAt?: string | null },
+  ): Promise<import('../types.js').AutomationRuleRecord | null>;
+  deleteAutomationRule(id: string, userId: string): Promise<boolean>;
 }

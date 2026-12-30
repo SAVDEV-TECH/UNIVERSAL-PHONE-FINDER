@@ -18,6 +18,8 @@ import { createDeviceLinksRouter } from './routes/deviceLinks.js';
 import { createFindCommandsRouter } from './routes/findCommands.js';
 import { createPrivacyRouter } from './routes/privacy.js';
 import { createZonesRouter } from './routes/zones.js';
+import { createTrustedPeopleRouter } from './routes/trustedPeople.js';
+import { createAutomationsRouter } from './routes/automations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -62,7 +64,7 @@ export function createApp(options: CreateAppOptions) {
     res.status(200).json({
       status: 'ok',
       service: 'universal-phone-tracker-api',
-      version: '5.0.0',
+      version: '6.0.0',
       storage: storageMode,
       privacy_mode: 'no-ambient-audio-storage',
     });
@@ -87,12 +89,14 @@ export function createApp(options: CreateAppOptions) {
   app.use('/v1/device-links', requireAuth, createDeviceLinksRouter(config, repo, now));
   app.use('/v1/find-commands', requireAuth, createFindCommandsRouter(config, repo, pushProvider, limiter, now));
   app.use('/v1/zones', requireAuth, createZonesRouter(repo, now));
+  app.use('/v1/trusted-people', requireAuth, createTrustedPeopleRouter(repo, now));
+  app.use('/v1/automations', requireAuth, createAutomationsRouter(repo, now));
   app.use('/v1', requireAuth, createPrivacyRouter(repo, now));
 
-  // Serve bundled Web Companion Dashboard when public/index.html is packaged alongside dist/
+  // Serve bundled Web Companion Dashboard (including /.well-known/assetlinks.json for TWA)
   const publicDir = path.resolve(__dirname, '..', 'public');
   if (fs.existsSync(path.join(publicDir, 'index.html'))) {
-    app.use(express.static(publicDir, { extensions: ['html'] }));
+    app.use(express.static(publicDir, { extensions: ['html'], dotfiles: 'allow' }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/v1/') || req.path.startsWith('/api/') || req.path === '/health') return next();
       res.sendFile(path.join(publicDir, 'index.html'));

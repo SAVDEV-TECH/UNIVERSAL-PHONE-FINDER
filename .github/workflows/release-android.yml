@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v4.0.0)'
+        description: 'Release tag (e.g. v6.0.0)'
         required: true
-        default: 'v4.0.0'
+        default: 'v6.0.0'
 
 permissions:
   contents: write
@@ -49,9 +49,10 @@ jobs:
           Installable Android APK (Android 8.0 / API 26+, verified on 14/14 JUnit tests).
 
           ### What's New in ${TAG_NAME}
+          - **Live Interactive Google Maps + Cloud Trusted Zones (v5.0)**: Real GPS plotting with Google Maps Advanced Markers, Live GPS Watch, Haversine geofencing, and Screen Wake Lock.
+          - **Cloud Trusted People & Live Smart Automations (v6.0)**: Permanently synced emergency contacts, 1-tap emergency lost-device alert sharing, and cloud-synced When/Then automation rules.
           - **100% Real Devices & Cloud Firestore Persistence**: Zero fake demo devices or sample sessions; accounts and paired devices stay permanently saved in Google Cloud Firestore.
-          - **Real-Time Cross-Device Ringing & Live Heartbeats**: Ring your Android or Chrome App phone in real time with Web Audio/Alarm + Vibration and instant remote stop.
-          - **Installable Chrome App (PWA)**: Install straight from Chrome on any phone or desktop via \`Add to Home screen / Install app\`.
+          - **Real-Time Cross-Device Ringing & Installable Chrome App (PWA)**: Ring your Android or Chrome App phone in real time with Web Audio/Alarm + Vibration, or install straight from Chrome.
           - **10-Step Professional Guided Onboarding** (Account, 2FA, Device Registration, Permissions, Local Alarm Test & QR Pairing)
           - **Home Dashboard** with Lematinho's permanent profile picture, live Device Health %, and Find Mode quick controls
           - **Local On-Device Sound Detection (Zero Audio Stored)**: Double Clap, Triple Clap, Whistle (P1), Finger Snap (P1)

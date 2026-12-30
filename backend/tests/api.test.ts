@@ -488,4 +488,68 @@ describe('Universal Phone Finder Companion API', () => {
     assert.equal(getProf.status, 200);
     assert.equal(getProf.body.avatar_data_url, sampleAvatar);
   });
+
+  it('supports cloud Trusted Zones, Trusted People, Smart Automations, and Maps config (v5 & v6)', async () => {
+    const { app } = createTestHarness();
+    const alice = await registerUser(app, 'v6alice@example.com');
+    const bob = await registerUser(app, 'v6bob@example.com');
+
+    // Maps config endpoint
+    const mapsCfg = await request(app).get('/api/maps-config');
+    assert.equal(mapsCfg.status, 200);
+    assert.equal(typeof mapsCfg.body.apiKey, 'string');
+    assert.equal(mapsCfg.body.mapId, 'DEMO_MAP_ID');
+
+    // Cloud Trusted Zones + ownership isolation
+    const zCreate = await request(app)
+      .post('/v1/zones')
+      .set('Authorization', `Bearer ${alice.access_token}`)
+      .send({ name: 'Home Base', latitude: 6.5244, longitude: 3.3792, radius_meters: 250 });
+    assert.equal(zCreate.status, 201);
+    const zoneId = zCreate.body.zone.id as string;
+
+    const bobDeleteZone = await request(app)
+      .delete(`/v1/zones/${zoneId}`)
+      .set('Authorization', `Bearer ${bob.access_token}`);
+    assert.equal(bobDeleteZone.status, 404);
+
+    // Cloud Trusted People
+    const pCreate = await request(app)
+      .post('/v1/trusted-people')
+      .set('Authorization', `Bearer ${alice.access_token}`)
+      .send({ name: 'Ada', relationship: 'Sister', contact: '+2348001234567', can_ring: true });
+    assert.equal(pCreate.status, 201);
+    const personId = pCreate.body.person.id as string;
+
+    const pList = await request(app)
+      .get('/v1/trusted-people')
+      .set('Authorization', `Bearer ${alice.access_token}`);
+    assert.equal(pList.status, 200);
+    assert.equal(pList.body.people.length, 1);
+
+    // Cloud Smart Automations
+    const aCreate = await request(app)
+      .post('/v1/automations')
+      .set('Authorization', `Bearer ${alice.access_token}`)
+      .send({
+        name: 'Low Battery Auto Snapshot',
+        when_trigger: 'battery_below_15',
+        then_action: 'save_gps_snapshot',
+        enabled: true,
+      });
+    assert.equal(aCreate.status, 201);
+    const ruleId = aCreate.body.rule.id as string;
+
+    const aPatch = await request(app)
+      .patch(`/v1/automations/${ruleId}`)
+      .set('Authorization', `Bearer ${alice.access_token}`)
+      .send({ enabled: false });
+    assert.equal(aPatch.status, 200);
+    assert.equal(aPatch.body.rule.enabled, false);
+
+    // Clean deletes
+    assert.equal((await request(app).delete(`/v1/zones/${zoneId}`).set('Authorization', `Bearer ${alice.access_token}`)).status, 200);
+    assert.equal((await request(app).delete(`/v1/trusted-people/${personId}`).set('Authorization', `Bearer ${alice.access_token}`)).status, 200);
+    assert.equal((await request(app).delete(`/v1/automations/${ruleId}`).set('Authorization', `Bearer ${alice.access_token}`)).status, 200);
+  });
 });

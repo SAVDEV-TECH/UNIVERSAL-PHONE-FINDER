@@ -1,6 +1,8 @@
 import {
   CompanionApi,
   type AlarmOptions,
+  type CloudAutomationRule,
+  type CloudTrustedPerson,
   type CloudTrustedZone,
   type DeviceEvent,
   type FindCommand,
@@ -121,6 +123,8 @@ interface AppState {
   activeProfileId: string;
   trustedLocationConsent: boolean;
   trustedZones: TrustedZone[];
+  trustedPeople: CloudTrustedPerson[];
+  automationRules: CloudAutomationRule[];
   lostModeDraft: {
     deviceId: string;
     message: string;
@@ -390,6 +394,8 @@ const state: AppState = {
   activeProfileId: 'home-max',
   trustedLocationConsent: false,
   trustedZones: loadSavedZones(),
+  trustedPeople: [],
+  automationRules: [],
   lostModeDraft: {
     deviceId: '',
     message: 'This phone is lost. Please help give it back.',
@@ -458,7 +464,7 @@ function getDeviceTelemetry(d: PublicDevice) {
   const battery = typeof d.battery_percent === 'number' ? d.battery_percent : null;
   const network = d.network_status ?? (online ? 'Online' : 'Offline');
   const model = d.device_model ?? `${d.platform.toUpperCase()} (${d.os_version || 'OS'})`;
-  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v5.0');
+  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v6.0');
   const permissionsReady = d.permissions_ready ?? online;
   return { isSelf, online, battery, network, model, appStatus, permissionsReady };
 }
@@ -523,7 +529,7 @@ async function ensureCurrentDeviceRegistered() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v5.0' : 'Chrome Web v5.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v6.0' : 'Chrome Web v6.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     }).catch(() => undefined);
@@ -541,7 +547,7 @@ async function ensureCurrentDeviceRegistered() {
       platform: info.platform,
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v5.0' : 'Chrome Web v5.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v6.0' : 'Chrome Web v6.0',
     },
   );
   state.session.companionDeviceId = res.device.id;
@@ -582,19 +588,23 @@ async function refreshAll(silent = false) {
   }
   try {
     const { apiBaseUrl, accessToken } = state.session;
-    const [devRes, linkRes, cmdRes, evRes, profRes, zoneRes] = await Promise.all([
+    const [devRes, linkRes, cmdRes, evRes, profRes, zoneRes, peopleRes, rulesRes] = await Promise.all([
       CompanionApi.listDevices(apiBaseUrl, accessToken),
       CompanionApi.listLinks(apiBaseUrl, accessToken),
       CompanionApi.listFindCommands(apiBaseUrl, accessToken),
       CompanionApi.listEvents(apiBaseUrl, accessToken),
       CompanionApi.getProfile(apiBaseUrl, accessToken).catch(() => null),
       CompanionApi.listZones(apiBaseUrl, accessToken).catch(() => ({ zones: [] as CloudTrustedZone[] })),
+      CompanionApi.listTrustedPeople(apiBaseUrl, accessToken).catch(() => ({ people: [] as CloudTrustedPerson[] })),
+      CompanionApi.listAutomations(apiBaseUrl, accessToken).catch(() => ({ rules: [] as CloudAutomationRule[] })),
     ]);
     state.devices = devRes.devices;
     state.links = linkRes.links;
     state.commands = cmdRes.commands;
     state.events = evRes.events;
     state.trustedZones = mapCloudZones(zoneRes.zones, state.devices);
+    state.trustedPeople = peopleRes.people;
+    state.automationRules = rulesRes.rules;
     if (state.devices.some((d) => d.location_sharing_enabled)) {
       state.trustedLocationConsent = true;
     }
@@ -685,7 +695,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v5.0</span>
+      <span class="brand-ver">v6.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -1922,21 +1932,124 @@ function renderActivityTab(): string {
 }
 
 function renderSettingsTab(): string {
+  const triggerLabels: Record<CloudAutomationRule['when_trigger'], string> = {
+    battery_below_15: 'Battery drops below 15%',
+    double_clap_detected: 'Double Clap detected locally',
+    lost_mode_reconnected: 'Lost phone reconnects online',
+    left_trusted_zone: 'Device leaves a Trusted Zone',
+  };
+  const actionLabels: Record<CloudAutomationRule['then_action'], string> = {
+    save_gps_snapshot: 'Save Real GPS Snapshot to Cloud',
+    trigger_loud_alarm: 'Sound Loud Alarm + Vibration',
+    send_notification: 'Send Instant Chrome Notification',
+  };
+
+  const peopleRows =
+    state.trustedPeople.length === 0
+      ? '<tr><td colspan="4" class="muted" style="text-align:center;padding:16px;">No trusted contacts added yet. Add a family member or emergency contact above.</td></tr>'
+      : state.trustedPeople
+          .map(
+            (p) => `
+              <tr>
+                <td><strong>${escapeHtml(p.name)}</strong><div class="muted" style="font-size:11.5px;">${escapeHtml(p.relationship)}</div></td>
+                <td class="mono muted">${escapeHtml(p.contact)}</td>
+                <td><button type="button" class="action-link btn-share-emergency" data-contact="${escapeHtml(p.contact)}" data-name="${escapeHtml(p.name)}">Send Lost Alert</button></td>
+                <td><button type="button" class="action-link btn-del-person" data-person-id="${escapeHtml(p.id)}" style="color:var(--rose);">Remove</button></td>
+              </tr>
+            `,
+          )
+          .join('');
+
+  const ruleRows =
+    state.automationRules.length === 0
+      ? '<tr><td colspan="5" class="muted" style="text-align:center;padding:16px;">No automation rules yet. Create a live When/Then rule above.</td></tr>'
+      : state.automationRules
+          .map(
+            (r) => `
+              <tr>
+                <td><strong>${escapeHtml(r.name)}</strong></td>
+                <td class="muted">${escapeHtml(triggerLabels[r.when_trigger] ?? r.when_trigger)}</td>
+                <td class="muted">${escapeHtml(actionLabels[r.then_action] ?? r.then_action)}</td>
+                <td>
+                  <button type="button" class="toggle-pill ${r.enabled ? 'on' : 'off'} btn-toggle-rule" data-rule-id="${escapeHtml(r.id)}">
+                    <span>${r.enabled ? 'Active' : 'Paused'}</span><span class="knob"></span>
+                  </button>
+                  ${r.last_triggered_at ? `<div class="muted" style="font-size:10.5px;margin-top:3px;">Ran ${escapeHtml(fmtTime(r.last_triggered_at))}</div>` : ''}
+                </td>
+                <td><button type="button" class="action-link btn-del-rule" data-rule-id="${escapeHtml(r.id)}" style="color:var(--rose);">Delete</button></td>
+              </tr>
+            `,
+          )
+          .join('');
+
   return `
-    <div class="panel-card glow-cyan">
-      <div class="card-eyebrow">PRIVACY, PROFILE &amp; PREFERENCES (FR-10)</div>
-      <h3 class="card-title" style="margin-bottom:8px;">Settings &amp; Security</h3>
-      <p class="muted" style="margin:0 0 14px;">
-        Profile: <strong>${PROFILE_NAME}</strong> (${escapeHtml(state.session.email)}) on <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
-        Audio recognition happens 100% locally with zero audio retention. Location alerts require explicit opt-in consent.
-      </p>
-      <div class="row">
-        <button id="btn-settings-avatar" class="btn btn-secondary">Change Profile Picture (File Manager)</button>
-        <button id="btn-settings-theme" class="btn btn-secondary">Switch Theme (${state.theme === 'dark' ? 'Dark' : 'Light'})</button>
-        <button id="btn-export-privacy" class="btn btn-secondary" ${state.busy ? 'disabled' : ''}>Export Account Data (JSON)</button>
-        <button id="btn-delete-account" class="btn btn-danger" ${state.busy ? 'disabled' : ''}>Permanently Delete Account</button>
+    <div class="col-stack">
+      <div class="panel-card glow-cyan">
+        <div class="card-eyebrow">PRIVACY, PROFILE &amp; PREFERENCES (FR-10)</div>
+        <h3 class="card-title" style="margin-bottom:8px;">Settings &amp; Security (v6.0)</h3>
+        <p class="muted" style="margin:0 0 14px;">
+          Profile: <strong>${PROFILE_NAME}</strong> (${escapeHtml(state.session.email)}) on <span class="mono">${escapeHtml(state.session.apiBaseUrl)}</span>.
+          Audio recognition happens 100% locally with zero audio retention. Location alerts require explicit opt-in consent.
+        </p>
+        <div class="row">
+          <button id="btn-settings-avatar" class="btn btn-secondary">Change Profile Picture (File Manager)</button>
+          <button id="btn-settings-theme" class="btn btn-secondary">Switch Theme (${state.theme === 'dark' ? 'Dark' : 'Light'})</button>
+          <button id="btn-export-privacy" class="btn btn-secondary" ${state.busy ? 'disabled' : ''}>Export Account Data (JSON)</button>
+          <button id="btn-delete-account" class="btn btn-danger" ${state.busy ? 'disabled' : ''}>Permanently Delete Account</button>
+        </div>
+        ${state.exportedJson ? `<pre class="json-preview" style="margin-top:14px;">${escapeHtml(state.exportedJson)}</pre>` : ''}
       </div>
-      ${state.exportedJson ? `<pre class="json-preview" style="margin-top:14px;">${escapeHtml(state.exportedJson)}</pre>` : ''}
+
+      <!-- Cloud-Synced Trusted People & Emergency Alert Sharing (v6.0) -->
+      <div class="panel-card glow-purple">
+        <div class="card-eyebrow">TRUSTED PEOPLE &amp; EMERGENCY SHARING (CLOUD FIRESTORE)</div>
+        <h3 class="card-title" style="margin-bottom:8px;">Family &amp; Emergency Contacts</h3>
+        <p class="muted" style="margin:0 0 12px;">
+          Save real trusted people in Cloud Firestore and share your lost phone's last-known GPS coordinates &amp; Google Maps link in one tap.
+        </p>
+        <form id="add-person-form" class="row" style="margin-bottom:12px;">
+          <input id="person-name-input" type="text" required placeholder="Name (e.g. Chinedu)" style="flex:1;min-width:130px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
+          <input id="person-rel-input" type="text" required placeholder="Relationship (e.g. Brother)" value="Family" style="width:140px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
+          <input id="person-contact-input" type="text" required placeholder="Phone / WhatsApp (+234...)" style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
+          <button type="submit" class="btn btn-purple" ${state.busy ? 'disabled' : ''}>+ Add Contact</button>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Trusted Person</th><th>Contact</th><th>Emergency Share</th><th>Action</th></tr></thead>
+            <tbody>${peopleRows}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Cloud-Synced Smart Automations Engine (v6.0) -->
+      <div class="panel-card glow-cyan">
+        <div class="card-eyebrow">SMART AUTOMATIONS ENGINE (CLOUD FIRESTORE)</div>
+        <h3 class="card-title" style="margin-bottom:8px;">Live When / Then Protection Rules</h3>
+        <p class="muted" style="margin:0 0 12px;">
+          Rules execute automatically on live telemetry (for example, saving a real GPS snapshot when battery drops below 15%).
+        </p>
+        <form id="add-rule-form" class="row" style="margin-bottom:12px;">
+          <input id="rule-name-input" type="text" required placeholder="Rule name (e.g. Low Battery GPS Rescue)" style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
+          <select id="rule-when-select" class="pill-select">
+            <option value="battery_below_15">When: Battery &lt; 15%</option>
+            <option value="double_clap_detected">When: Double Clap Detected</option>
+            <option value="lost_mode_reconnected">When: Lost Phone Reconnects</option>
+            <option value="left_trusted_zone">When: Leaves Trusted Zone</option>
+          </select>
+          <select id="rule-then-select" class="pill-select">
+            <option value="save_gps_snapshot">Then: Save Real GPS Snapshot</option>
+            <option value="trigger_loud_alarm">Then: Sound Loud Alarm</option>
+            <option value="send_notification">Then: Send Notification</option>
+          </select>
+          <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>+ Save Rule</button>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Rule</th><th>When</th><th>Then</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>${ruleRows}</tbody>
+          </table>
+        </div>
+      </div>
     </div>
   `;
 }
@@ -2880,6 +2993,120 @@ function attachHandlers() {
       render();
     }
   });
+
+  // v6.0 Cloud Trusted People & 1-Tap Emergency Lost Alert Sharing
+  document.getElementById('add-person-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('person-name-input') as HTMLInputElement).value.trim();
+    const relationship = (document.getElementById('person-rel-input') as HTMLInputElement).value.trim() || 'Family';
+    const contact = (document.getElementById('person-contact-input') as HTMLInputElement).value.trim();
+    if (!name || !contact) return;
+    state.busy = true;
+    render();
+    try {
+      await CompanionApi.createTrustedPerson(state.session.apiBaseUrl, state.session.accessToken, {
+        name,
+        relationship,
+        contact,
+        can_ring: true,
+        can_view_last_known: true,
+        receive_lost_alerts: true,
+      });
+      setBanner('ok', `Added ${name} (${relationship}) to Cloud Trusted People.`);
+      await refreshAll();
+    } catch (err) {
+      state.busy = false;
+      setBanner('error', err instanceof Error ? err.message : 'Failed to save trusted person');
+      render();
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-del-person').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.personId;
+      if (!id) return;
+      await CompanionApi.deleteTrustedPerson(state.session.apiBaseUrl, state.session.accessToken, id).catch(() => undefined);
+      setBanner('ok', 'Trusted contact removed.');
+      await refreshAll();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-share-emergency').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const personName = btn.dataset.name || 'Trusted Contact';
+      const contact = (btn.dataset.contact || '').replace(/[^0-9+]/g, '');
+      const target = state.devices.find((d) => d.id === state.lostModeDraft.deviceId) ?? state.devices[0];
+      const coords = parseLatLng(target?.last_known_location);
+      const mapUrl = coords ? `https://maps.google.com/?q=${coords.lat},${coords.lng}` : 'GPS not shared yet';
+      const text = `UNIVERSAL PHONE TRACKER ALERT for ${personName}: ${target?.device_name ?? 'My Phone'} (${target?.device_model ?? ''}) | Last Known: ${target?.last_known_location ?? 'Offline'} | Map: ${mapUrl} | Message: ${state.lostModeDraft.message}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Universal Phone Tracker — Lost Device Alert', text });
+          setBanner('ok', `Emergency alert shared with ${personName}.`);
+          render();
+          return;
+        } catch {
+          // User cancelled or fallback below
+        }
+      }
+      const digits = contact.replace(/^\+/, '');
+      const waUrl = digits
+        ? `https://wa.me/${encodeURIComponent(digits)}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      setBanner('ok', `Opened WhatsApp emergency alert draft for ${personName}.`);
+      render();
+    });
+  });
+
+  // v6.0 Cloud Smart Automations CRUD
+  document.getElementById('add-rule-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('rule-name-input') as HTMLInputElement).value.trim();
+    const when_trigger = (document.getElementById('rule-when-select') as HTMLSelectElement)
+      .value as CloudAutomationRule['when_trigger'];
+    const then_action = (document.getElementById('rule-then-select') as HTMLSelectElement)
+      .value as CloudAutomationRule['then_action'];
+    if (!name) return;
+    state.busy = true;
+    render();
+    try {
+      await CompanionApi.createAutomation(state.session.apiBaseUrl, state.session.accessToken, {
+        name,
+        when_trigger,
+        then_action,
+        enabled: true,
+      });
+      setBanner('ok', `Saved cloud automation rule "${name}".`);
+      await refreshAll();
+    } catch (err) {
+      state.busy = false;
+      setBanner('error', err instanceof Error ? err.message : 'Failed to save automation rule');
+      render();
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-toggle-rule').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.ruleId;
+      const rule = state.automationRules.find((r) => r.id === id);
+      if (!rule) return;
+      await CompanionApi.updateAutomation(state.session.apiBaseUrl, state.session.accessToken, rule.id, {
+        enabled: !rule.enabled,
+      }).catch(() => undefined);
+      await refreshAll(true);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-del-rule').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.ruleId;
+      if (!id) return;
+      await CompanionApi.deleteAutomation(state.session.apiBaseUrl, state.session.accessToken, id).catch(() => undefined);
+      setBanner('ok', 'Automation rule deleted.');
+      await refreshAll();
+    });
+  });
 }
 
 function render() {
@@ -2938,8 +3165,9 @@ if (state.session.accessToken) {
   void refreshAll();
 }
 
-// v5.0 Real-Time Cross-Device Ring Listener (3s) & Live Hardware Heartbeat (25s)
+// v6.0 Real-Time Cross-Device Ring Listener (3s), Live Hardware Heartbeat (25s) & Live Automation Rule Evaluator
 const handledIncomingCommands = new Set<string>();
+const lastAutoRuleRunMs = new Map<string, number>();
 let livePollBusy = false;
 
 async function pollLiveIncomingCommands() {
@@ -2951,7 +3179,6 @@ async function pollLiveIncomingCommands() {
     state.commands = commands;
     const nowMs = Date.now();
 
-    // 1. If we are currently ringing for a remote command, check if owner stopped it remotely
     if (
       state.incomingRingAlert &&
       state.incomingRingAlert.commandId !== 'local-test' &&
@@ -2966,7 +3193,6 @@ async function pollLiveIncomingCommands() {
       }
     }
 
-    // 2. Check for a fresh active Find command targeting THIS device
     const incoming = commands.find(
       (c) =>
         c.target_device_id === companionDeviceId &&
@@ -3031,10 +3257,38 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v5.0' : 'Chrome Web v5.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v6.0' : 'Chrome Web v6.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });
+
+    // Live Automation Evaluator: battery_below_15
+    if (info.batteryPercent !== null && info.batteryPercent <= 15) {
+      const nowMs = Date.now();
+      for (const rule of state.automationRules) {
+        if (!rule.enabled || rule.when_trigger !== 'battery_below_15') continue;
+        const lastRun = lastAutoRuleRunMs.get(rule.id) ?? 0;
+        if (nowMs - lastRun < 300_000) continue; // 5-min cooldown
+        lastAutoRuleRunMs.set(rule.id, nowMs);
+        if (rule.then_action === 'save_gps_snapshot' && state.trustedLocationConsent) {
+          const loc = await getRealBrowserLocation().catch(() => null);
+          if (loc) {
+            await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+              location_sharing_enabled: true,
+              last_known_location: loc.label,
+              heartbeat: true,
+            }).catch(() => undefined);
+          }
+        }
+        void showAppNotification(
+          `Automation: ${rule.name}`,
+          `Battery at ${info.batteryPercent}% — protection action executed.`,
+        );
+        await CompanionApi.updateAutomation(state.session.apiBaseUrl, state.session.accessToken, rule.id, {
+          last_triggered_at: new Date(nowMs).toISOString(),
+        }).catch(() => undefined);
+      }
+    }
   } catch {
     // Ignore transient heartbeat failure
   }

@@ -90,17 +90,21 @@ export class FirestoreRepository implements Repository {
       ...devicesSnap.docs.map((d) => d.ref),
     ];
 
-    const [codesByOwner, linksByOwner, consentsByOwner, zonesByOwner] = await Promise.all([
+    const [codesByOwner, linksByOwner, consentsByOwner, zonesByOwner, peopleByOwner, rulesByOwner] = await Promise.all([
       this.col('pairing_codes').where('owner_user_id', '==', userId).get(),
       this.col('trusted_links').where('owner_user_id', '==', userId).get(),
       this.col('consent_records').where('user_id', '==', userId).get(),
       this.col('trusted_zones').where('user_id', '==', userId).get(),
+      this.col('trusted_people').where('user_id', '==', userId).get(),
+      this.col('automation_rules').where('user_id', '==', userId).get(),
     ]);
     refsToDelete.push(
       ...codesByOwner.docs.map((d) => d.ref),
       ...linksByOwner.docs.map((d) => d.ref),
       ...consentsByOwner.docs.map((d) => d.ref),
       ...zonesByOwner.docs.map((d) => d.ref),
+      ...peopleByOwner.docs.map((d) => d.ref),
+      ...rulesByOwner.docs.map((d) => d.ref),
     );
 
     for (const devId of deviceIds) {
@@ -559,6 +563,126 @@ export class FirestoreRepository implements Repository {
     if (!doc.exists) return false;
     const existing = doc.data() as import('../types.js').TrustedZoneRecord;
     if (existing.user_id !== userId) return false;
+    await ref.delete();
+    return true;
+  }
+
+  async createTrustedPerson(input: {
+    userId: string;
+    name: string;
+    relationship: string;
+    contact: string;
+    canRing: boolean;
+    canViewLastKnown: boolean;
+    receiveLostAlerts: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedPersonRecord> {
+    const person: import('../types.js').TrustedPersonRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      relationship: input.relationship,
+      contact: input.contact,
+      can_ring: input.canRing,
+      can_view_last_known: input.canViewLastKnown,
+      receive_lost_alerts: input.receiveLostAlerts,
+      created_at: input.nowIso,
+    };
+    await this.col('trusted_people').doc(person.id).set(person);
+    return { ...person };
+  }
+
+  async listTrustedPeopleByUser(userId: string): Promise<import('../types.js').TrustedPersonRecord[]> {
+    const snap = await this.col('trusted_people').where('user_id', '==', userId).get();
+    return snap.docs
+      .map((d) => d.data() as import('../types.js').TrustedPersonRecord)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async updateTrustedPerson(
+    id: string,
+    userId: string,
+    patch: { canRing?: boolean; canViewLastKnown?: boolean; receiveLostAlerts?: boolean },
+  ): Promise<import('../types.js').TrustedPersonRecord | null> {
+    const ref = this.col('trusted_people').doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return null;
+    const p = doc.data() as import('../types.js').TrustedPersonRecord;
+    if (p.user_id !== userId) return null;
+    const updated = {
+      ...p,
+      can_ring: patch.canRing ?? p.can_ring,
+      can_view_last_known: patch.canViewLastKnown ?? p.can_view_last_known,
+      receive_lost_alerts: patch.receiveLostAlerts ?? p.receive_lost_alerts,
+    };
+    await ref.set(updated);
+    return { ...updated };
+  }
+
+  async deleteTrustedPerson(id: string, userId: string): Promise<boolean> {
+    const ref = this.col('trusted_people').doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return false;
+    const p = doc.data() as import('../types.js').TrustedPersonRecord;
+    if (p.user_id !== userId) return false;
+    await ref.delete();
+    return true;
+  }
+
+  async createAutomationRule(input: {
+    userId: string;
+    name: string;
+    whenTrigger: import('../types.js').AutomationTriggerType;
+    thenAction: import('../types.js').AutomationActionType;
+    enabled: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').AutomationRuleRecord> {
+    const rule: import('../types.js').AutomationRuleRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      when_trigger: input.whenTrigger,
+      then_action: input.thenAction,
+      enabled: input.enabled,
+      last_triggered_at: null,
+      created_at: input.nowIso,
+    };
+    await this.col('automation_rules').doc(rule.id).set(rule);
+    return { ...rule };
+  }
+
+  async listAutomationRulesByUser(userId: string): Promise<import('../types.js').AutomationRuleRecord[]> {
+    const snap = await this.col('automation_rules').where('user_id', '==', userId).get();
+    return snap.docs
+      .map((d) => d.data() as import('../types.js').AutomationRuleRecord)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async updateAutomationRule(
+    id: string,
+    userId: string,
+    patch: { enabled?: boolean; lastTriggeredAt?: string | null },
+  ): Promise<import('../types.js').AutomationRuleRecord | null> {
+    const ref = this.col('automation_rules').doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return null;
+    const r = doc.data() as import('../types.js').AutomationRuleRecord;
+    if (r.user_id !== userId) return null;
+    const updated = {
+      ...r,
+      enabled: patch.enabled ?? r.enabled,
+      last_triggered_at: patch.lastTriggeredAt !== undefined ? patch.lastTriggeredAt : r.last_triggered_at,
+    };
+    await ref.set(updated);
+    return { ...updated };
+  }
+
+  async deleteAutomationRule(id: string, userId: string): Promise<boolean> {
+    const ref = this.col('automation_rules').doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return false;
+    const r = doc.data() as import('../types.js').AutomationRuleRecord;
+    if (r.user_id !== userId) return false;
     await ref.delete();
     return true;
   }
