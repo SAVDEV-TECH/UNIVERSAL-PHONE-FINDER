@@ -14,7 +14,7 @@ enum class AppThemeMode(val label: String) {
 }
 
 data class CompanionSession(
-    val apiBaseUrl: String = "https://phone-finder-291252022039.europe-west2.run.app",
+    val apiBaseUrl: String = "https://universal-phone-tracker.cloud.run",
     val accountEmail: String = "",
     val accessToken: String = "",
     val refreshToken: String = "",
@@ -100,8 +100,8 @@ class PreferencesRepository(context: Context) {
 
     fun getCompanionSession(): CompanionSession {
         return CompanionSession(
-            apiBaseUrl = prefs.getString(KEY_API_URL, "https://phone-finder-291252022039.europe-west2.run.app")
-                ?: "https://phone-finder-291252022039.europe-west2.run.app",
+            apiBaseUrl = prefs.getString(KEY_API_URL, "https://universal-phone-tracker.cloud.run")
+                ?: "https://universal-phone-tracker.cloud.run",
             accountEmail = prefs.getString(KEY_ACCOUNT_EMAIL, "") ?: "",
             accessToken = prefs.getString(KEY_ACCESS_TOKEN, "") ?: "",
             refreshToken = prefs.getString(KEY_REFRESH_TOKEN, "") ?: "",

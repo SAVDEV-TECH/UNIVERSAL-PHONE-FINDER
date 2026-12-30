@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v6.3.0)'
+        description: 'Release tag (e.g. v7.0.0)'
         required: true
-        default: 'v6.3.0'
+        default: 'v7.0.0'
 
 permissions:
   contents: write
@@ -49,7 +49,11 @@ jobs:
           Installable Android APK (Android 8.0 / API 26+, verified on JUnit tests).
 
           ### What's New in ${TAG_NAME}
-          - **Real Live Google Maps Everywhere (v6.3)**: Removed the old stylized SVG map picture completely — Home, Track Phone, and Recovery now show a real interactive Google Map with 1-tap **Locate This Phone Now**, **Auto-Track Live**, **Google Maps Directions**, and **WhatsApp Location Share**.
+          - **Don't-Touch & Charger-Unplug Anti-Theft Alarm (v7.0)**: Real motion/accelerometer + charger-unplug sensor protection with a 3-second arming countdown and loud Emergency Siren until disarmed.
+          - **1-Tap Emergency SOS + Live GPS Broadcast (v7.0)**: Grabs real GPS coordinates, saves to Cloud Firestore, vibrates, and shares your live Google Maps pin + battery % via WhatsApp / Share Sheet.
+          - **Super-Easy 6-Tile Home Action Pad & Mobile Bottom App Bar (v7.0)**: Native-app feel on phones with 1-tap Install App, Share App Link, and a sleek 5-tab mobile bottom bar.
+          - **Official Custom Cloud URL Built In (v7.0)**: Pre-configured out of the box with \`https://universal-phone-tracker.cloud.run\`.
+          - **Real Live Google Maps Everywhere (v6.3)**: Interactive Google Map across Home, Track Phone, and Recovery with 1-tap **Locate This Phone Now**, **Auto-Track Live**, **Google Maps Directions**, and **WhatsApp Location Share**.
           - **Simple Plain-English Experience (v6.3)**: Easy 3-step Quick-Start guide on Home, clean Email+Password sign-in, 1-tap **Copy App Link for 2nd Phone**, and plain everyday labels with zero confusing jargon.
           - **New Flagship App Icon & Executive Obsidian Dark Theme (v6.2)**: Crisp glass GPS locator pin + smartphone radar icon across Android & Web, sleek dark/light themes, and zero-interruption typing.
           - **Live Interactive Google Maps + Cloud Trusted Zones (v5.0)**: Real GPS plotting with Google Maps Advanced Markers, Live GPS Watch, Haversine geofencing, and Screen Wake Lock.

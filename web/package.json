@@ -1,6 +1,6 @@
 {
   "name": "universal-phone-finder-web",
-  "version": "6.3.0",
+  "version": "7.0.0",
   "description": "Universal Phone Tracker — Companion Web Dashboard for paired devices and remote tracker commands",
   "private": true,
   "type": "module",

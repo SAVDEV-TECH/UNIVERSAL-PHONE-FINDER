@@ -476,3 +476,119 @@ export async function showAppNotification(title: string, body: string): Promise<
   }
 }
 
+export class AntiTheftMotionGuard {
+  public armed = false;
+  public armingCountdown = 0;
+  public triggeredReason: string | null = null;
+  private countdownTimer: number | null = null;
+  private motionHandler: ((e: DeviceMotionEvent) => void) | null = null;
+  private batteryObj: { charging: boolean; removeEventListener: (t: string, cb: () => void) => void } | null = null;
+  private chargingHandler: (() => void) | null = null;
+  private wasChargingWhenArmed = false;
+
+  async arm(opts: {
+    onCountdown: (secondsLeft: number) => void;
+    onArmed: () => void;
+    onTriggered: (reason: string) => void;
+  }): Promise<void> {
+    this.disarm();
+    this.triggeredReason = null;
+
+    // Request iOS Safari motion permission if supported
+    const DME = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> };
+    if (typeof DME?.requestPermission === 'function') {
+      try {
+        const perm = await DME.requestPermission();
+        if (perm !== 'granted') {
+          throw new Error('Motion sensor permission denied');
+        }
+      } catch {
+        // Still allow charger-unplug monitoring if motion permission is unavailable
+      }
+    }
+
+    this.armingCountdown = 3;
+    opts.onCountdown(3);
+
+    this.countdownTimer = window.setInterval(() => {
+      this.armingCountdown -= 1;
+      if (this.armingCountdown > 0) {
+        opts.onCountdown(this.armingCountdown);
+        return;
+      }
+      if (this.countdownTimer !== null) {
+        window.clearInterval(this.countdownTimer);
+        this.countdownTimer = null;
+      }
+      this.armingCountdown = 0;
+      this.armed = true;
+      opts.onArmed();
+
+      let baselineMag: number | null = null;
+      this.motionHandler = (e: DeviceMotionEvent) => {
+        if (!this.armed || this.triggeredReason) return;
+        const acc = e.acceleration;
+        const accG = e.accelerationIncludingGravity;
+        let delta = 0;
+        if (acc && (acc.x !== null || acc.y !== null || acc.z !== null)) {
+          delta = Math.hypot(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0);
+        } else if (accG && (accG.x !== null || accG.y !== null || accG.z !== null)) {
+          const mag = Math.hypot(accG.x ?? 0, accG.y ?? 0, accG.z ?? 0);
+          if (baselineMag === null) {
+            baselineMag = mag;
+            return;
+          }
+          delta = Math.abs(mag - baselineMag);
+        }
+        if (delta > 3.2) {
+          this.triggeredReason = 'Someone picked up or moved your phone!';
+          opts.onTriggered(this.triggeredReason);
+        }
+      };
+      window.addEventListener('devicemotion', this.motionHandler);
+
+      const nav = navigator as Navigator & {
+        getBattery?: () => Promise<{
+          charging: boolean;
+          addEventListener: (t: string, cb: () => void) => void;
+          removeEventListener: (t: string, cb: () => void) => void;
+        }>;
+      };
+      if (nav.getBattery) {
+        void nav.getBattery().then((batt) => {
+          if (!this.armed) return;
+          this.wasChargingWhenArmed = batt.charging;
+          this.batteryObj = batt;
+          this.chargingHandler = () => {
+            if (!this.armed || this.triggeredReason) return;
+            if (this.wasChargingWhenArmed && !batt.charging) {
+              this.triggeredReason = 'Charger unplugged! Anti-Theft alarm triggered!';
+              opts.onTriggered(this.triggeredReason);
+            }
+          };
+          batt.addEventListener('chargingchange', this.chargingHandler);
+        }).catch(() => undefined);
+      }
+    }, 1000);
+  }
+
+  disarm() {
+    if (this.countdownTimer !== null) {
+      window.clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
+    if (this.motionHandler) {
+      window.removeEventListener('devicemotion', this.motionHandler);
+      this.motionHandler = null;
+    }
+    if (this.batteryObj && this.chargingHandler) {
+      this.batteryObj.removeEventListener('chargingchange', this.chargingHandler);
+    }
+    this.batteryObj = null;
+    this.chargingHandler = null;
+    this.armed = false;
+    this.armingCountdown = 0;
+    this.triggeredReason = null;
+  }
+}
+

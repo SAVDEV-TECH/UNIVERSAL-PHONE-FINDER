@@ -19,6 +19,7 @@ import {
 } from './qr.js';
 import { DEFAULT_LEMATINHO_AVATAR } from './defaultAvatar.js';
 import {
+  AntiTheftMotionGuard,
   detectRealDeviceInfo,
   getRealBrowserLocation,
   haversineMeters,
@@ -445,6 +446,7 @@ const micDetector = new RealMicClapDetector();
 const pwaInstaller = new PwaInstallController(() => safeBackgroundRender());
 const liveGpsWatcher = new LiveGpsWatcher();
 const wakeLockCtrl = new ScreenWakeLockController();
+const antiTheftGuard = new AntiTheftMotionGuard();
 const lastZoneInsideState = new Map<string, boolean>();
 
 function setBanner(kind: 'ok' | 'error' | 'warn', text: string) {
@@ -533,7 +535,7 @@ async function ensureCurrentDeviceRegistered() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v6.0' : 'Chrome Web v6.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     }).catch(() => undefined);
@@ -551,7 +553,7 @@ async function ensureCurrentDeviceRegistered() {
       platform: info.platform,
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v6.0' : 'Chrome Web v6.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
     },
   );
   state.session.companionDeviceId = res.device.id;
@@ -672,7 +674,7 @@ function deviceLabelById(id: string): string {
 
 // Flagship Universal Phone Tracker App Icon (Glass GPS Locator Pin + Smartphone + Precision Radar Rings)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=6.3" alt="Universal Phone Tracker" width="38" height="38" />
+  <img class="brand-mark" src="./icon-192.png?v=7.0" alt="Universal Phone Tracker" width="38" height="38" />
 `;
 
 const BRAND_LOCKUP = `
@@ -680,7 +682,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v6.3</span>
+      <span class="brand-ver">v7.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -1117,65 +1119,100 @@ function renderHomeGreetingAndConnections(): string {
     })
     .join('');
 
+  const antiTheftStateLabel = antiTheftGuard.triggeredReason
+    ? 'ALARM GOING OFF — Tap to Disarm'
+    : antiTheftGuard.armingCountdown > 0
+      ? `Put phone down (${antiTheftGuard.armingCountdown}s)...`
+      : antiTheftGuard.armed
+        ? 'ARMED — Watching motion & charger'
+        : 'Tap to arm — alarms if grabbed or unplugged';
+
   return `
     <div class="greet-card">
       <div>
         <div class="card-eyebrow">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE</div>
         <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
-        <div class="muted">Track your phones on real Google Maps, ring them loudly from anywhere, or clap twice to find this phone.</div>
+        <div class="muted">Everything is 1 tap away — locate on real Google Maps, protect against theft, send Emergency SOS, or ring any phone.</div>
       </div>
       <div class="row">
-        <button type="button" class="btn btn-share-gps" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>Locate This Phone Now</button>
         ${
-          quickTarget
-            ? isDeviceLinkedToCompanion(quickTarget.id)
-              ? `<button type="button" class="btn btn-purple btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">Ring ${escapeHtml(quickTarget.device_name)}</button>`
-              : `<button type="button" class="btn btn-purple btn-quick-pair" data-target="${escapeHtml(quickTarget.id)}">Pair ${escapeHtml(quickTarget.device_name)}</button>`
-            : `<button type="button" class="btn btn-secondary nav-jump" data-jump="devices">+ Connect 2nd Phone</button>`
+          !pwaInstaller.installed
+            ? `<button type="button" class="btn btn-install-pwa">Install App on Phone</button>`
+            : `<span class="status-pill online">App Installed</span>`
         }
+        <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
     </div>
 
-    <!-- Easy 3-Step Quick Start Guide -->
-    <div class="panel-card">
-      <div class="card-eyebrow">EASY 3-STEP GUIDE — NO CONFUSION</div>
-      <div class="card-title-row" style="margin-bottom:10px;">
-        <h3 class="card-title">How to Use Universal Phone Tracker</h3>
-        <button type="button" class="btn btn-secondary btn-copy-app-url" style="padding:6px 12px;font-size:12px;">Copy Link for 2nd Phone</button>
-      </div>
-      <div class="device-grid-3">
-        <div class="stat-mini" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="label">${hasRealGps ? '✓ STEP 1 DONE' : 'STEP 1 • REAL LOCATION'}</div>
-          <div class="val" style="font-size:13.5px;">See Your Real Location</div>
-          <div class="muted" style="font-size:12px;">Tap below and allow GPS so your phone appears on the real Google Map.</div>
-          <button type="button" class="btn btn-share-gps" style="margin-top:auto;width:100%;padding:7px 10px;font-size:12px;" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>
-            ${hasRealGps ? 'Update My Real GPS' : 'Locate This Phone Now'}
-          </button>
-        </div>
-        <div class="stat-mini" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="label">${hasPairedPhone ? '✓ STEP 2 DONE' : 'STEP 2 • ADD ANOTHER PHONE'}</div>
-          <div class="val" style="font-size:13.5px;">Connect Infinix, Tecno, Samsung or iPhone</div>
-          <div class="muted" style="font-size:12px;">Open this link on your other phone, sign in with the same email &amp; tap <strong>Pair Now</strong>.</div>
-          <button type="button" class="btn btn-secondary nav-jump" data-jump="devices" style="margin-top:auto;width:100%;padding:7px 10px;font-size:12px;">
-            Open Connect Guide &rarr;
-          </button>
-        </div>
-        <div class="stat-mini" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="label">STEP 3 • RING OR CLAP</div>
-          <div class="val" style="font-size:13.5px;">Make Any Phone Ring Loudly</div>
-          <div class="muted" style="font-size:12px;">Ring a lost phone from here, or turn on Clap Detector so clapping twice rings this phone.</div>
-          <button type="button" class="btn btn-secondary nav-jump" data-jump="find" style="margin-top:auto;width:100%;padding:7px 10px;font-size:12px;">
-            Ring &amp; Clap Controls &rarr;
-          </button>
-        </div>
-      </div>
+    ${
+      antiTheftGuard.triggeredReason
+        ? `
+          <div class="banner error" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-width:2px;">
+            <div>
+              <strong>ANTI-THEFT ALARM TRIGGERED!</strong> — ${escapeHtml(antiTheftGuard.triggeredReason)}
+            </div>
+            <button type="button" class="btn btn-danger btn-toggle-antitheft">DISARM ALARM NOW</button>
+          </div>
+        `
+        : ''
+    }
+
+    <!-- Super-Easy 6-Tile Native-App Action Pad -->
+    <div class="easy-action-grid">
+      <button type="button" class="easy-tile tile-cyan btn-share-gps" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>
+        <span class="easy-tile-icon" aria-hidden="true">📍</span>
+        <strong>${hasRealGps ? 'Update My Location' : 'Locate My Phone'}</strong>
+        <span class="muted">Pin exact real GPS on Google Maps</span>
+      </button>
+
+      <button type="button" class="easy-tile ${antiTheftGuard.armed || antiTheftGuard.triggeredReason ? 'tile-rose active-guard' : 'tile-purple'} btn-toggle-antitheft">
+        <span class="easy-tile-icon" aria-hidden="true">🛡️</span>
+        <strong>${antiTheftGuard.armed || antiTheftGuard.triggeredReason ? 'Disarm Don\'t-Touch' : 'Don\'t-Touch Alarm'}</strong>
+        <span class="muted">${escapeHtml(antiTheftStateLabel)}</span>
+      </button>
+
+      <button type="button" class="easy-tile tile-rose btn-emergency-sos" ${state.busy ? 'disabled' : ''}>
+        <span class="easy-tile-icon" aria-hidden="true">🆘</span>
+        <strong>Emergency SOS</strong>
+        <span class="muted">Send real GPS &amp; WhatsApp help alert</span>
+      </button>
+
+      <button type="button" class="easy-tile ${state.dsp.findModeActive ? 'tile-emerald active-guard' : 'tile-sky'} btn-dsp-toggle-quick">
+        <span class="easy-tile-icon" aria-hidden="true">👏</span>
+        <strong>${state.dsp.findModeActive ? 'Clap Detector: ON' : 'Clap to Find'}</strong>
+        <span class="muted">${state.dsp.findModeActive ? 'Clap twice now — tap to turn off' : 'Clap twice to make this phone ring'}</span>
+      </button>
+
+      ${
+        quickTarget && isDeviceLinkedToCompanion(quickTarget.id)
+          ? `
+            <button type="button" class="easy-tile tile-purple btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">
+              <span class="easy-tile-icon" aria-hidden="true">🔔</span>
+              <strong>Ring ${escapeHtml(quickTarget.device_name)}</strong>
+              <span class="muted">Play loud alarm on your other phone</span>
+            </button>
+          `
+          : `
+            <button type="button" class="easy-tile tile-purple nav-jump" data-jump="find">
+              <span class="easy-tile-icon" aria-hidden="true">🔔</span>
+              <strong>Ring Any Phone</strong>
+              <span class="muted">Sound loud alarm &amp; flashlight remotely</span>
+            </button>
+          `
+      }
+
+      <button type="button" class="easy-tile tile-sky nav-jump" data-jump="devices">
+        <span class="easy-tile-icon" aria-hidden="true">📱</span>
+        <strong>${hasPairedPhone ? 'Manage My Phones' : 'Connect 2nd Phone'}</strong>
+        <span class="muted">Link Infinix, Tecno, Samsung or iPhone</span>
+      </button>
     </div>
 
     <div class="panel-card">
       <div class="card-eyebrow">YOUR PHONES</div>
       <div class="card-title-row">
         <h3 class="card-title">Connected Phones (${state.devices.length})</h3>
-        <span class="tag-live">TAP ANY PHONE TO VIEW OR RING</span>
+        <button type="button" class="action-link nav-jump" data-jump="devices">Search &amp; Manage All &rarr;</button>
       </div>
       <div class="conn-grid">
         ${tiles || '<div class="muted">Setting up this phone automatically...</div>'}
@@ -1745,21 +1782,24 @@ function renderDevicesAndPairingTab(): string {
         <div id="qr-scanner-box" style="display:none;margin-bottom:12px;">
           <video id="qr-video" playsinline muted style="width:100%;max-height:220px;border-radius:10px;background:#000;object-fit:cover;"></video>
         </div>
-        <form id="accept-pair-form">
-          <div class="field">
-            <label for="pair-target-id">Target Device ID (auto-filled by QR)</label>
-            <input id="pair-target-id" type="text" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
-          </div>
-          <div class="field">
-            <label for="pair-code-input">6-Digit Pairing Code</label>
-            <input id="pair-code-input" type="text" required placeholder="482915" />
-          </div>
-          <label class="checkbox-row">
-            <input id="pair-explicit-approval" type="checkbox" required />
-            <span>I explicitly approve this connection request to link trusted phones.</span>
-          </label>
-          <button type="submit" class="btn btn-purple" ${!me || state.busy ? 'disabled' : ''}>Approve &amp; Connect</button>
-        </form>
+        <details style="margin-top:8px;">
+          <summary class="muted" style="cursor:pointer;font-size:12.5px;">Or enter Device ID &amp; 6-Digit Code manually</summary>
+          <form id="accept-pair-form" style="margin-top:10px;">
+            <div class="field">
+              <label for="pair-target-id">Target Device ID (auto-filled by QR)</label>
+              <input id="pair-target-id" type="text" required placeholder="Paste device ID here" />
+            </div>
+            <div class="field">
+              <label for="pair-code-input">6-Digit Pairing Code</label>
+              <input id="pair-code-input" type="text" required placeholder="482915" />
+            </div>
+            <label class="checkbox-row">
+              <input id="pair-explicit-approval" type="checkbox" required />
+              <span>I approve connecting this trusted phone.</span>
+            </label>
+            <button type="submit" class="btn btn-purple" ${!me || state.busy ? 'disabled' : ''}>Approve &amp; Connect</button>
+          </form>
+        </details>
       </div>
     </div>
 
@@ -2276,6 +2316,24 @@ function renderDashboardShell(): string {
         ${bodyHtml}
       </main>
     </div>
+    <nav class="mobile-bottom-nav" aria-label="App navigation">
+      ${[
+        { id: 'home' as Tab, label: 'Home' },
+        { id: 'devices' as Tab, label: 'Phones' },
+        { id: 'find' as Tab, label: 'Track' },
+        { id: 'recovery' as Tab, label: 'Safety' },
+        { id: 'settings' as Tab, label: 'Settings' },
+      ]
+        .map(
+          (item) => `
+            <button type="button" class="mobile-nav-item ${state.activeTab === item.id ? 'active' : ''}" data-tab="${item.id}">
+              ${navIcon(item.id)}
+              <span>${item.label}</span>
+            </button>
+          `,
+        )
+        .join('')}
+    </nav>
   `;
 }
 
@@ -2436,12 +2494,138 @@ function attachHandlers() {
     });
   });
 
+  document.querySelectorAll<HTMLButtonElement>('.mobile-nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stopActiveScanner();
+      state.detailDeviceId = null;
+      state.activeTab = (btn.dataset.tab as Tab) ?? 'home';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
   document.querySelectorAll<HTMLButtonElement>('.nav-jump').forEach((btn) => {
     btn.addEventListener('click', () => {
       stopActiveScanner();
       state.detailDeviceId = null;
       state.activeTab = (btn.dataset.jump as Tab) ?? 'home';
       render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  // NEW v7.0 Feature: Don't-Touch & Charger-Unplug Anti-Theft Alarm
+  document.querySelectorAll<HTMLButtonElement>('.btn-toggle-antitheft').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (antiTheftGuard.armed || antiTheftGuard.armingCountdown > 0 || antiTheftGuard.triggeredReason) {
+        antiTheftGuard.disarm();
+        if (state.incomingRingAlert?.commandId === 'local-antitheft') {
+          alarmPlayer.stop();
+          state.incomingRingAlert = null;
+        }
+        setBanner('ok', 'Don\'t-Touch Anti-Theft Alarm disarmed.');
+        render();
+        return;
+      }
+      await wakeLockCtrl.acquire();
+      await antiTheftGuard.arm({
+        onCountdown: (sec) => {
+          setBanner('warn', `Arming Don't-Touch Alarm in ${sec}s... Place your phone down now!`);
+          render();
+        },
+        onArmed: () => {
+          setBanner('ok', 'Don\'t-Touch Alarm ARMED! If anyone picks up or unplugs your phone, a loud siren will sound.');
+          render();
+        },
+        onTriggered: (reason) => {
+          alarmPlayer.start({
+            commandId: 'local-antitheft',
+            soundName: 'Emergency Siren',
+            volumePct: 100,
+            repeating: true,
+            vibrate: true,
+            durationSeconds: 120,
+            onAutoStop: () => {
+              if (state.incomingRingAlert?.commandId === 'local-antitheft') {
+                state.incomingRingAlert = null;
+                render();
+              }
+            },
+          });
+          state.incomingRingAlert = { commandId: 'local-antitheft', sound: 'Emergency Siren', from: 'Don\'t-Touch Shield' };
+          setBanner('error', `ANTI-THEFT ALERT: ${reason}`);
+          void showAppNotification('Universal Phone Tracker — Anti-Theft Alert!', reason);
+          render();
+        },
+      });
+    });
+  });
+
+  // NEW v7.0 Feature: 1-Tap Emergency SOS + Real GPS WhatsApp / Share Broadcast
+  document.querySelectorAll<HTMLButtonElement>('.btn-emergency-sos').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      state.busy = true;
+      render();
+      let locText = 'Location unavailable (please allow GPS)';
+      let mapsUrl = window.location.origin;
+      try {
+        const loc = await getRealBrowserLocation();
+        locText = loc.label;
+        mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.lat},${loc.lng}`)}`;
+        if (state.session.companionDeviceId) {
+          await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+            location_sharing_enabled: true,
+            last_known_location: loc.label,
+            heartbeat: true,
+          }).catch(() => undefined);
+          state.trustedLocationConsent = true;
+        }
+      } catch {
+        // Continue SOS broadcast even if GPS permission was denied
+      }
+
+      const info = await detectRealDeviceInfo().catch(() => null);
+      const battStr = info?.batteryPercent !== null && info?.batteryPercent !== undefined ? `${info.batteryPercent}%` : 'N/A';
+      const sosMessage = `EMERGENCY SOS from ${PROFILE_NAME} (Universal Phone Tracker)! I need help right now.\nLive Location: ${mapsUrl}\nGPS: ${locText}\nPhone Battery: ${battStr}`;
+
+      if ('vibrate' in navigator) {
+        try {
+          navigator.vibrate([250, 120, 250, 120, 400]);
+        } catch {
+          // Ignore
+        }
+      }
+
+      state.busy = false;
+      setBanner('error', 'Emergency SOS ready — sending your live Google Maps location!');
+      render();
+
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'EMERGENCY SOS — Live Location', text: sosMessage });
+          return;
+        }
+      } catch {
+        // Fall through to WhatsApp
+      }
+      const firstContact = state.trustedPeople[0]?.contact?.replace(/[^\d]/g, '') ?? '';
+      const waUrl = firstContact
+        ? `https://wa.me/${firstContact}?text=${encodeURIComponent(sosMessage)}`
+        : `https://wa.me/?text=${encodeURIComponent(sosMessage)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-dsp-toggle-quick').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dspBtn = document.getElementById('btn-dsp-toggle');
+      if (dspBtn) {
+        dspBtn.click();
+      } else {
+        state.activeTab = 'find';
+        state.detailDeviceId = null;
+        render();
+      }
     });
   });
 
@@ -2983,8 +3167,11 @@ function attachHandlers() {
   document.getElementById('btn-stop-incoming-ring')?.addEventListener('click', () => {
     const cmdId = state.incomingRingAlert?.commandId;
     alarmPlayer.stop();
+    if (cmdId === 'local-antitheft') {
+      antiTheftGuard.disarm();
+    }
     state.incomingRingAlert = null;
-    if (cmdId && cmdId !== 'local-test' && cmdId !== 'local-clap') {
+    if (cmdId && cmdId !== 'local-test' && cmdId !== 'local-clap' && cmdId !== 'local-antitheft') {
       void CompanionApi.stopFindCommand(state.session.apiBaseUrl, state.session.accessToken, cmdId).catch(() => undefined);
     }
     setBanner('ok', 'Alarm silenced on this device.');
@@ -3087,7 +3274,7 @@ function attachHandlers() {
           platform: info.platform,
           battery_percent: info.batteryPercent,
           network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-          app_install_status: info.isStandalonePwa ? 'Chrome App v3.0' : 'Chrome Web v3.0',
+          app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
         },
       );
       state.session.companionDeviceId = res.device.id;
@@ -3545,7 +3732,8 @@ async function pollLiveIncomingCommands() {
     if (
       state.incomingRingAlert &&
       state.incomingRingAlert.commandId !== 'local-test' &&
-      state.incomingRingAlert.commandId !== 'local-clap'
+      state.incomingRingAlert.commandId !== 'local-clap' &&
+      state.incomingRingAlert.commandId !== 'local-antitheft'
     ) {
       const current = commands.find((c) => c.id === state.incomingRingAlert?.commandId);
       if (!current || current.status === 'cancelled' || current.status === 'expired' || Date.parse(current.expires_at) <= nowMs) {
@@ -3620,7 +3808,7 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v6.1' : 'Chrome Web v6.1',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v7.0' : 'Chrome Web v7.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });
