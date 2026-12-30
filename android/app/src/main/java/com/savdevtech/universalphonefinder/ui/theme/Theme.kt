@@ -21,21 +21,27 @@ val FinderAmber = Color(0xFFFBBF24)
 val FinderSky = Color(0xFF38BDF8)
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0891B2),
+    primary = Color(0xFF0284C7),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6F4FA),
-    onPrimaryContainer = Color(0xFF042630),
-    secondary = Color(0xFF7C3AED),
+    primaryContainer = Color(0xFFE0F2FE),
+    onPrimaryContainer = Color(0xFF0C4A6E),
+    secondary = Color(0xFF6D28D9),
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFEDE9FE),
     onSecondaryContainer = Color(0xFF2E1065),
+    tertiary = Color(0xFF047857),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD1FAE5),
+    onTertiaryContainer = Color(0xFF064E3B),
     error = Color(0xFFE11D48),
     onError = Color.White,
-    background = Color(0xFFF1F5F9),
+    background = Color(0xFFF4F7FB),
+    onBackground = Color(0xFF0B1324),
     surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE2E8F0),
-    onSurfaceVariant = Color(0xFF475569)
+    onSurface = Color(0xFF0B1324),
+    surfaceVariant = Color(0xFFE8EFF7),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFCBD5E1)
 )
 
 private val DarkColors = darkColorScheme(
@@ -47,13 +53,17 @@ private val DarkColors = darkColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFF261C47),
     onSecondaryContainer = Color(0xFFE9D5FF),
+    tertiary = FinderEmerald,
+    onTertiary = Color(0xFF052E16),
     error = FinderAlertRed,
     onError = Color.White,
     background = FinderNavy,
+    onBackground = Color(0xFFF3F6FA),
     surface = FinderSurfaceDark,
     onSurface = Color(0xFFF3F6FA),
     surfaceVariant = FinderSurfaceAltDark,
-    onSurfaceVariant = Color(0xFF94A3B8)
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF2A3444)
 )
 
 @Composable

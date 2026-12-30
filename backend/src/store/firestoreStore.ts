@@ -150,7 +150,7 @@ export class FirestoreRepository implements Repository {
       device_secret_hash: input.deviceSecretHash,
       battery_percent: input.batteryPercent ?? null,
       network_status: input.networkStatus ?? (input.pushTokenRef ? 'Online' : 'Offline'),
-      app_install_status: input.appInstallStatus ?? (input.platform === 'web' ? 'Chrome Web App' : 'Installed v4.0'),
+      app_install_status: input.appInstallStatus ?? (input.platform === 'web' ? 'Chrome App v6.1' : 'Installed v6.1'),
       permissions_ready: input.permissionsReady ?? Boolean(input.pushTokenRef),
       location_sharing_enabled: false,
       last_known_location: null,

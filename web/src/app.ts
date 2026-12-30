@@ -269,6 +269,10 @@ function compressAvatarFile(file: File): Promise<string> {
 function applyTheme(mode: ThemeMode) {
   localStorage.setItem(THEME_STORAGE_KEY, mode);
   document.documentElement.dataset.theme = mode;
+  const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.content = mode === 'light' ? '#f4f7fb' : '#0f1318';
+  }
 }
 
 function defaultApiBaseUrl(): string {
@@ -425,7 +429,7 @@ const state: AppState = {
     sensitivityPercent: 72,
     noiseRejectionEnabled: true,
     noiseFloorRms: 0.015,
-    lastStatus: 'Standby — tap Start Local Mic Find Mode to listen on this device (0 audio stored)',
+    lastStatus: 'Standby — tap Start Local Mic Tracker Mode to listen on this device (0 audio stored)',
     detections: 0,
     missed: 0,
     falseAlerts: 0,
@@ -464,7 +468,7 @@ function getDeviceTelemetry(d: PublicDevice) {
   const battery = typeof d.battery_percent === 'number' ? d.battery_percent : null;
   const network = d.network_status ?? (online ? 'Online' : 'Offline');
   const model = d.device_model ?? `${d.platform.toUpperCase()} (${d.os_version || 'OS'})`;
-  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v6.0');
+  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v6.1');
   const permissionsReady = d.permissions_ready ?? online;
   return { isSelf, online, battery, network, model, appStatus, permissionsReady };
 }
@@ -695,7 +699,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v6.0</span>
+      <span class="brand-ver">v6.1</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -926,60 +930,114 @@ function renderKpiRow(): string {
   `;
 }
 
-// Feature 2 (Real-Time Device Status) + Feature 7 (Multi-device Control Centre)
-function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
-  const me = state.session.companionDeviceId;
-  const filtered = state.devices.filter((d) => {
+function getFilteredDevices(): PublicDevice[] {
+  return state.devices.filter((d) => {
     const t = getDeviceTelemetry(d);
     const q = state.deviceSearch.trim().toLowerCase();
     const matchesSearch =
       !q ||
       d.device_name.toLowerCase().includes(q) ||
       t.model.toLowerCase().includes(q) ||
-      d.platform.includes(q);
+      (d.os_version ?? '').toLowerCase().includes(q) ||
+      d.platform.toLowerCase().includes(q);
     const statusKey = t.online ? 'online' : 'offline';
     const matchesStatus = state.statusFilter === 'all' || state.statusFilter === statusKey;
     const matchesPlatform = state.platformFilter === 'all' || state.platformFilter === d.platform;
     return matchesSearch && matchesStatus && matchesPlatform;
   });
+}
 
-  const rowsHtml =
-    filtered.length === 0
-      ? `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">No matching devices found.</td></tr>`
-      : filtered
-          .map((d) => {
-            const t = getDeviceTelemetry(d);
-            const linked = isDeviceLinkedToCompanion(d.id);
-            const pairingStatus = t.isSelf ? 'This Device' : linked ? 'Paired' : 'Not Paired Yet';
-            return `
-              <tr>
-                <td>
-                  <strong>${escapeHtml(d.device_name)}</strong>
-                  <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)} • ${escapeHtml(pairingStatus)}</div>
-                </td>
-                <td>
-                  <span class="status-pill ${t.online ? 'online' : 'offline'}">${t.online ? 'Online' : 'Offline'}</span>
-                  <div style="margin-top:4px;">${t.online ? '<span class="tag-live">LIVE</span>' : '<span class="tag-last-known">LAST KNOWN</span>'}</div>
-                </td>
-                <td>${renderBatteryPill(t.battery)}</td>
-                <td class="muted">${escapeHtml(t.network)}</td>
-                <td class="muted">${escapeHtml(t.appStatus)}</td>
-                <td class="muted">${escapeHtml(fmtTime(d.last_seen_at))}</td>
-                <td>
-                  ${
-                    t.isSelf
-                      ? `<button class="action-link btn-open-detail" data-dev-id="${escapeHtml(d.id)}">Details</button>`
-                      : linked && me
-                        ? `<button class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}">Ring Phone</button>`
-                        : me
-                          ? `<button class="action-link btn-quick-pair" data-target="${escapeHtml(d.id)}">Pair Now</button>`
-                          : `<button class="action-link nav-jump" data-jump="devices">Pair</button>`
-                  }
-                </td>
-              </tr>
-            `;
-          })
-          .join('');
+function renderDeviceInventoryRowsHtml(filtered: PublicDevice[]): string {
+  const me = state.session.companionDeviceId;
+  if (filtered.length === 0) {
+    return `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">${
+      state.deviceSearch.trim()
+        ? `No connected phones match "${escapeHtml(state.deviceSearch.trim())}".`
+        : 'No matching devices found.'
+    }</td></tr>`;
+  }
+  return filtered
+    .map((d) => {
+      const t = getDeviceTelemetry(d);
+      const linked = isDeviceLinkedToCompanion(d.id);
+      const pairingStatus = t.isSelf ? 'This Device' : linked ? 'Paired' : 'Not Paired Yet';
+      return `
+        <tr>
+          <td>
+            <strong>${escapeHtml(d.device_name)}</strong>
+            <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)} • ${escapeHtml(pairingStatus)}</div>
+          </td>
+          <td>
+            <span class="status-pill ${t.online ? 'online' : 'offline'}">${t.online ? 'Online' : 'Offline'}</span>
+            <div style="margin-top:4px;">${t.online ? '<span class="tag-live">LIVE</span>' : '<span class="tag-last-known">LAST KNOWN</span>'}</div>
+          </td>
+          <td>${renderBatteryPill(t.battery)}</td>
+          <td class="muted">${escapeHtml(t.network)}</td>
+          <td class="muted">${escapeHtml(t.appStatus)}</td>
+          <td class="muted">${escapeHtml(fmtTime(d.last_seen_at))}</td>
+          <td>
+            ${
+              t.isSelf
+                ? `<button class="action-link btn-open-detail" data-dev-id="${escapeHtml(d.id)}">Details</button>`
+                : linked && me
+                  ? `<button class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}">Ring Phone</button>`
+                  : me
+                    ? `<button class="action-link btn-quick-pair" data-target="${escapeHtml(d.id)}">Pair Now</button>`
+                    : `<button class="action-link nav-jump" data-jump="devices">Pair</button>`
+            }
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function renderGlobalSearchDropdownHtml(): string {
+  const q = state.deviceSearch.trim().toLowerCase();
+  if (!q) return '';
+  const me = state.session.companionDeviceId;
+  const matches = state.devices.filter((d) => {
+    const t = getDeviceTelemetry(d);
+    return (
+      d.device_name.toLowerCase().includes(q) ||
+      t.model.toLowerCase().includes(q) ||
+      (d.os_version ?? '').toLowerCase().includes(q) ||
+      d.platform.toLowerCase().includes(q)
+    );
+  });
+  if (matches.length === 0) {
+    return `<div class="search-drop-empty">No phones matching "<strong>${escapeHtml(state.deviceSearch.trim())}</strong>"</div>`;
+  }
+  return matches
+    .slice(0, 6)
+    .map((d) => {
+      const t = getDeviceTelemetry(d);
+      const linked = isDeviceLinkedToCompanion(d.id);
+      return `
+        <div class="search-drop-item">
+          <button type="button" class="search-drop-main btn-open-detail" data-dev-id="${escapeHtml(d.id)}">
+            <div>
+              <strong>${escapeHtml(d.device_name)}</strong>
+              <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)} • ${t.online ? 'Online' : 'Offline'}</div>
+            </div>
+            <span class="status-pill ${t.online ? 'online' : 'offline'}">${t.online ? 'Live' : 'Offline'}</span>
+          </button>
+          ${
+            !t.isSelf && linked && me
+              ? `<button type="button" class="action-link btn-quick-ring" data-target="${escapeHtml(d.id)}" style="white-space:nowrap;">Ring</button>`
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+}
+
+// Feature 2 (Real-Time Device Status) + Feature 7 (Multi-device Control Centre)
+function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
+  const me = state.session.companionDeviceId;
+  const filtered = getFilteredDevices();
+  const rowsHtml = renderDeviceInventoryRowsHtml(filtered);
 
   const browserHint = navigator.userAgent.includes('Chrome') ? 'Chrome App Device' : 'Browser Device';
   const registerBox =
@@ -996,14 +1054,15 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
     <div class="panel-card">
       <div class="card-eyebrow">REAL-TIME DEVICE STATUS &amp; MULTI-DEVICE CONTROL CENTRE</div>
       <div class="card-title-row">
-        <h3 class="card-title">Connected Devices (${state.devices.length})</h3>
+        <h3 class="card-title">Connected Devices (<span id="inv-device-count">${filtered.length}</span>/${state.devices.length})</h3>
         <span class="tag-live">CLOUD FIRESTORE LIVE</span>
       </div>
       ${registerBox}
       <div class="filter-bar">
         <div class="search-box" style="flex:1;min-width:180px;">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="inv-search" type="text" placeholder="Search phone name or model..." value="${escapeHtml(state.deviceSearch)}" />
+          <input id="inv-search" type="text" autocomplete="off" spellcheck="false" placeholder="Search phone name or model..." value="${escapeHtml(state.deviceSearch)}" />
+          <button type="button" id="btn-clear-inv-search" class="search-clear-btn" aria-label="Clear search" style="${state.deviceSearch ? '' : 'display:none;'}">&times;</button>
         </div>
         <div class="row">
           <select id="inv-status-filter" class="pill-select">
@@ -1033,7 +1092,7 @@ function renderDeviceInventoryCard(showRegisterBanner: boolean): string {
               <th>Action</th>
             </tr>
           </thead>
-          <tbody>${rowsHtml}</tbody>
+          <tbody id="inv-device-tbody">${rowsHtml}</tbody>
         </table>
       </div>
     </div>
@@ -1185,10 +1244,10 @@ function renderGuidedPairingWizard(): string {
           <div>
             <div class="card-eyebrow">STEP 2</div>
             <h4 style="margin:4px 0;">Activate Pairing Mode</h4>
-            <p class="muted" style="font-size:12px;margin:0;">Open Phone Tracker on your phone and tap "Pair Device" until the blue indicator pulses.</p>
+            <p class="muted" style="font-size:12px;margin:0;">Open Universal Phone Tracker on your phone and tap "Pair Device" until the blue indicator pulses.</p>
           </div>
           <div class="bt-beacon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M6.5 6.5l11 11L12 22V2l5.5 4.5-11 11"/></svg>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6.5 6.5l11 11L12 22V2l5.5 4.5-11 11"/></svg>
             <span class="bt-pulse" aria-hidden="true"></span>
           </div>
           <button type="button" class="btn btn-wiz-step" data-step="3" style="width:100%;border-radius:999px;">Continue</button>
@@ -1216,26 +1275,32 @@ function renderGuidedPairingWizard(): string {
 
 function renderFindMyDeviceMapCard(): string {
   const list = state.devices.slice(0, 4);
+  const isLight = state.theme === 'light';
+  const mapBg = isLight ? '#e8f1fb' : '#0f1b45';
+  const roadMajor = isLight ? '#ffffff' : '#1b306e';
+  const roadMinor = isLight ? '#d5e4f5' : '#16285c';
+  const parkFill = isLight ? '#c8eedf' : '#133d55';
+  const pinHole = isLight ? '#ffffff' : '#0c1433';
   return `
     <div class="fmd-card">
       <div class="fmd-header">
-        <span>Find my device</span>
+        <span>Track My Device</span>
         <span class="tag-live">${state.trustedLocationConsent ? 'OPT-IN MAP READY' : 'LAST-KNOWN VIEW'}</span>
       </div>
       <div class="fmd-map-wrap">
-        <svg viewBox="0 0 420 215" width="100%" height="215" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Find my device stylized map">
-          <rect width="420" height="215" fill="#0f1b45"/>
-          <path d="M0 40 L420 120 M60 0 L190 215 M230 0 L370 215 M0 160 L420 65 M140 0 L40 215" stroke="#1b306e" stroke-width="10"/>
-          <path d="M12 110 L420 185 M310 0 L240 215" stroke="#16285c" stroke-width="6"/>
-          <rect x="35" y="120" width="65" height="45" rx="6" fill="#133d55" opacity="0.65"/>
-          <rect x="275" y="30" width="80" height="50" rx="6" fill="#133d55" opacity="0.65"/>
+        <svg viewBox="0 0 420 215" width="100%" height="215" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Universal Phone Tracker stylized map">
+          <rect width="420" height="215" fill="${mapBg}"/>
+          <path d="M0 40 L420 120 M60 0 L190 215 M230 0 L370 215 M0 160 L420 65 M140 0 L40 215" stroke="${roadMajor}" stroke-width="10"/>
+          <path d="M12 110 L420 185 M310 0 L240 215" stroke="${roadMinor}" stroke-width="6"/>
+          <rect x="35" y="120" width="65" height="45" rx="6" fill="${parkFill}" opacity="0.8"/>
+          <rect x="275" y="30" width="80" height="50" rx="6" fill="${parkFill}" opacity="0.8"/>
           <!-- Offline/Last-Known Red Radar Dot -->
           <circle cx="112" cy="86" r="24" fill="#ef4444" opacity="0.22"/>
           <circle cx="112" cy="86" r="5" fill="#ef4444"/>
           <!-- Live Online Green Pin + Pulse -->
           <circle cx="248" cy="128" r="34" fill="#10b981" opacity="0.22"/>
           <path d="M248 64 C230 64 218 78 218 95 C218 116 248 142 248 142 C248 142 278 116 278 95 C278 78 266 64 248 64 Z" fill="#10b981"/>
-          <circle cx="248" cy="94" r="10" fill="#0c1433"/>
+          <circle cx="248" cy="94" r="10" fill="${pinHole}"/>
         </svg>
       </div>
       <div class="fmd-list">
@@ -1278,7 +1343,7 @@ function renderDashboardHome(): string {
           <div class="card-eyebrow">LOCAL DSP &amp; QUICK RING CONTROLS</div>
           <div class="card-title-row">
             <h3 class="card-title">Sound Detection Triggers</h3>
-            <button class="action-link nav-jump" data-jump="find">Open Find Phone &rarr;</button>
+            <button class="action-link nav-jump" data-jump="find">Open Track Phone &rarr;</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -1384,7 +1449,7 @@ function renderFindPhoneTab(): string {
       <div class="panel-card glow-cyan">
         <div class="card-eyebrow">3. REMOTE RING MODE</div>
         <div class="card-title-row">
-          <h3 class="card-title">Find My Phone Remotely</h3>
+          <h3 class="card-title">Track &amp; Ring Phone Remotely</h3>
           ${
             targetTel
               ? `<span class="status-pill ${targetTel.permissionsReady ? 'online' : 'offline'}">${targetTel.permissionsReady ? 'Alert Permissions Ready' : 'Permissions Needed'}</span>`
@@ -1413,7 +1478,7 @@ function renderFindPhoneTab(): string {
           <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="opt-vibrate" ${prof.vibration ? 'checked' : ''} /><span>Vibration</span></label>
         </div>
         <div class="row">
-          <button id="btn-find-my-phone" class="btn" ${!targetDevice || state.busy ? 'disabled' : ''}>Find My Phone (Ring Now)</button>
+          <button id="btn-find-my-phone" class="btn" ${!targetDevice || state.busy ? 'disabled' : ''}>Track &amp; Ring Phone Now</button>
           <button id="btn-stop-alarm" class="btn btn-danger" ${!state.activeAlarmCommandId || state.busy ? 'disabled' : ''}>Stop Alarm Command</button>
         </div>
       </div>
@@ -1430,7 +1495,7 @@ function renderFindPhoneTab(): string {
           </select>
         </div>
         <div class="field">
-          <label>Alarm Volume: <strong>${prof.volume}%</strong></label>
+          <label>Alarm Volume: <strong id="prof-volume-val">${prof.volume}%</strong></label>
           <div class="range-row">
             <input id="prof-volume" type="range" min="20" max="100" step="5" value="${prof.volume}" />
           </div>
@@ -1494,7 +1559,7 @@ function renderFindPhoneTab(): string {
             </select>
           </div>
           <div class="field">
-            <label>Adjustable Sensitivity: <strong>${d.sensitivityPercent}%</strong></label>
+            <label>Adjustable Sensitivity: <strong id="dsp-sensitivity-val">${d.sensitivityPercent}%</strong></label>
             <div class="range-row">
               <input id="dsp-sensitivity-range" type="range" min="20" max="100" step="2" value="${d.sensitivityPercent}" />
             </div>
@@ -1504,7 +1569,7 @@ function renderFindPhoneTab(): string {
             <button class="toggle-pill ${d.noiseRejectionEnabled ? 'on' : 'off'}" id="btn-noise-reject"><span>${d.noiseRejectionEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
           </div>
           <div class="row">
-            <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}">${d.findModeActive ? 'Stop Find Mode' : 'Start Find Mode'}</button>
+            <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}">${d.findModeActive ? 'Stop Tracker Mode' : 'Start Tracker Mode'}</button>
             <button id="btn-dsp-calibrate" class="btn btn-secondary">3s Room Calibration</button>
             <button class="btn btn-secondary btn-dsp-sim" data-sim="custom">Test Custom Pattern</button>
           </div>
@@ -1852,7 +1917,7 @@ function renderActivityTab(): string {
 
   const cmdsRows =
     state.commands.length === 0
-      ? `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px;">No remote Find commands yet.</td></tr>`
+      ? `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px;">No remote tracker commands yet.</td></tr>`
       : state.commands
           .map(
             (c) => `
@@ -2058,7 +2123,7 @@ function renderDashboardShell(): string {
   const navItems: Array<{ id: Tab; label: string; subtitle: string }> = [
     { id: 'home', label: 'Home', subtitle: 'Overview and quick actions' },
     { id: 'devices', label: 'My Devices', subtitle: 'Manage connected phones' },
-    { id: 'find', label: 'Find Phone', subtitle: 'Remote ringing and sound detection' },
+    { id: 'find', label: 'Track Phone', subtitle: 'Remote ringing and sound detection' },
     { id: 'recovery', label: 'Recovery', subtitle: 'Lost-device recovery' },
     { id: 'activity', label: 'Activity', subtitle: 'Alerts and device history' },
     { id: 'settings', label: 'Settings', subtitle: 'Privacy and preferences' },
@@ -2117,9 +2182,13 @@ function renderDashboardShell(): string {
             <h1 class="page-title">${activeNav.label}</h1>
           </div>
           <div class="header-right">
-            <div class="search-box">
-              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-              <input id="global-search" type="text" placeholder="Search" value="${escapeHtml(state.deviceSearch)}" />
+            <div class="search-box-wrap">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="global-search" type="text" autocomplete="off" spellcheck="false" placeholder="Search phone or model..." value="${escapeHtml(state.deviceSearch)}" />
+                <button type="button" id="btn-clear-global-search" class="search-clear-btn" aria-label="Clear search" style="${state.deviceSearch ? '' : 'display:none;'}">&times;</button>
+              </div>
+              <div id="global-search-dropdown" class="search-dropdown" style="display:none;"></div>
             </div>
             <button class="icon-btn" id="btn-refresh" title="Sync companion data" ${state.busy ? 'disabled' : ''}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
@@ -2142,7 +2211,7 @@ function renderDashboardShell(): string {
             ? `
               <div class="banner error" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-width:2px;">
                 <div>
-                  <strong>INCOMING FIND ALARM (${escapeHtml(state.incomingRingAlert.sound)})</strong> — Triggered by ${escapeHtml(state.incomingRingAlert.from)}
+                  <strong>INCOMING TRACKER ALARM (${escapeHtml(state.incomingRingAlert.sound)})</strong> — Triggered by ${escapeHtml(state.incomingRingAlert.from)}
                 </div>
                 <button type="button" id="btn-stop-incoming-ring" class="btn btn-danger">STOP ALARM NOW</button>
               </div>
@@ -2195,7 +2264,7 @@ async function triggerRemoteRing(targetId: string) {
     await refreshAll();
   } catch (err) {
     state.busy = false;
-    setBanner('error', err instanceof Error ? err.message : 'Failed to send Find command');
+    setBanner('error', err instanceof Error ? err.message : 'Failed to send tracker command');
     render();
   }
 }
@@ -2372,22 +2441,132 @@ function attachHandlers() {
     });
   });
 
-  // Search & Filters
-  document.getElementById('global-search')?.addEventListener('input', (e) => {
-    state.deviceSearch = (e.target as HTMLInputElement).value;
-    render();
+  // Search & Filters (surgical in-place DOM updates so typing NEVER loses keyboard focus)
+  const bindDynamicDeviceRowHandlers = (container: HTMLElement) => {
+    container.querySelectorAll<HTMLElement>('.btn-open-detail').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.devId;
+        if (id) {
+          state.detailDeviceId = id;
+          render();
+        }
+      });
+    });
+    container.querySelectorAll<HTMLButtonElement>('.btn-quick-ring').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.target;
+        if (targetId) void triggerRemoteRing(targetId);
+      });
+    });
+    container.querySelectorAll<HTMLButtonElement>('.btn-quick-pair').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.target;
+        if (targetId) void quickPairOwnDevice(targetId);
+      });
+    });
+    container.querySelectorAll<HTMLButtonElement>('.nav-jump').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.jump as Tab | undefined;
+        if (target) {
+          state.activeTab = target;
+          state.detailDeviceId = null;
+          render();
+        }
+      });
+    });
+  };
+
+  const applyLiveDeviceSearch = (sourceId: 'global-search' | 'inv-search') => {
+    const q = state.deviceSearch;
+    const globalInput = document.getElementById('global-search') as HTMLInputElement | null;
+    const invInput = document.getElementById('inv-search') as HTMLInputElement | null;
+    if (sourceId !== 'global-search' && globalInput && globalInput.value !== q) {
+      globalInput.value = q;
+    }
+    if (sourceId !== 'inv-search' && invInput && invInput.value !== q) {
+      invInput.value = q;
+    }
+    const clearGlobalBtn = document.getElementById('btn-clear-global-search');
+    if (clearGlobalBtn) clearGlobalBtn.style.display = q ? '' : 'none';
+    const clearInvBtn = document.getElementById('btn-clear-inv-search');
+    if (clearInvBtn) clearInvBtn.style.display = q ? '' : 'none';
+
+    const tbody = document.getElementById('inv-device-tbody');
+    if (tbody) {
+      const filtered = getFilteredDevices();
+      tbody.innerHTML = renderDeviceInventoryRowsHtml(filtered);
+      bindDynamicDeviceRowHandlers(tbody);
+      const countEl = document.getElementById('inv-device-count');
+      if (countEl) countEl.textContent = String(filtered.length);
+    }
+
+    const dropdown = document.getElementById('global-search-dropdown');
+    if (dropdown) {
+      if (sourceId === 'global-search' && q.trim().length > 0) {
+        dropdown.innerHTML = renderGlobalSearchDropdownHtml();
+        dropdown.style.display = 'block';
+        bindDynamicDeviceRowHandlers(dropdown);
+      } else {
+        dropdown.style.display = 'none';
+      }
+    }
+  };
+
+  const globalSearchInput = document.getElementById('global-search') as HTMLInputElement | null;
+  globalSearchInput?.addEventListener('input', () => {
+    state.deviceSearch = globalSearchInput.value;
+    applyLiveDeviceSearch('global-search');
   });
-  document.getElementById('inv-search')?.addEventListener('input', (e) => {
-    state.deviceSearch = (e.target as HTMLInputElement).value;
-    render();
+  globalSearchInput?.addEventListener('focus', () => {
+    if (globalSearchInput.value.trim().length > 0) {
+      applyLiveDeviceSearch('global-search');
+    }
   });
+  globalSearchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const dropdown = document.getElementById('global-search-dropdown');
+      if (dropdown) dropdown.style.display = 'none';
+    } else if (e.key === 'Enter') {
+      const dropdown = document.getElementById('global-search-dropdown');
+      if (dropdown) dropdown.style.display = 'none';
+      if (state.activeTab !== 'devices' && state.activeTab !== 'home') {
+        state.activeTab = 'devices';
+        state.detailDeviceId = null;
+        render();
+      }
+    }
+  });
+
+  const invSearchInput = document.getElementById('inv-search') as HTMLInputElement | null;
+  invSearchInput?.addEventListener('input', () => {
+    state.deviceSearch = invSearchInput.value;
+    applyLiveDeviceSearch('inv-search');
+  });
+
+  document.getElementById('btn-clear-global-search')?.addEventListener('click', () => {
+    state.deviceSearch = '';
+    if (globalSearchInput) {
+      globalSearchInput.value = '';
+      globalSearchInput.focus();
+    }
+    applyLiveDeviceSearch('global-search');
+  });
+  document.getElementById('btn-clear-inv-search')?.addEventListener('click', () => {
+    state.deviceSearch = '';
+    if (invSearchInput) {
+      invSearchInput.value = '';
+      invSearchInput.focus();
+    }
+    applyLiveDeviceSearch('inv-search');
+  });
+
   document.getElementById('inv-status-filter')?.addEventListener('change', (e) => {
     state.statusFilter = (e.target as HTMLSelectElement).value;
-    render();
+    applyLiveDeviceSearch('inv-search');
   });
   document.getElementById('inv-platform-filter')?.addEventListener('change', (e) => {
     state.platformFilter = (e.target as HTMLSelectElement).value;
-    render();
+    applyLiveDeviceSearch('inv-search');
   });
 
   // Feature 3 & 9: Remote Ring Mode & Custom Alarm Profiles
@@ -2404,8 +2583,10 @@ function attachHandlers() {
     render();
   });
   document.getElementById('prof-volume')?.addEventListener('input', (e) => {
-    activeAlarmProfile().volume = Number((e.target as HTMLInputElement).value);
-    render();
+    const val = Number((e.target as HTMLInputElement).value);
+    activeAlarmProfile().volume = val;
+    const lbl = document.getElementById('prof-volume-val');
+    if (lbl) lbl.textContent = `${val}%`;
   });
   document.getElementById('prof-duration')?.addEventListener('change', (e) => {
     activeAlarmProfile().durationSeconds = Number((e.target as HTMLSelectElement).value);
@@ -2463,8 +2644,10 @@ function attachHandlers() {
     render();
   });
   document.getElementById('dsp-sensitivity-range')?.addEventListener('input', (e) => {
-    state.dsp.sensitivityPercent = Number((e.target as HTMLInputElement).value);
-    render();
+    const val = Number((e.target as HTMLInputElement).value);
+    state.dsp.sensitivityPercent = val;
+    const lbl = document.getElementById('dsp-sensitivity-val');
+    if (lbl) lbl.textContent = `${val}%`;
   });
 
   document.querySelectorAll<HTMLButtonElement>('.btn-dsp-sim').forEach((btn) => {
@@ -2504,8 +2687,8 @@ function attachHandlers() {
     if (state.dsp.findModeActive) {
       micDetector.stop();
       state.dsp.findModeActive = false;
-      state.dsp.lastStatus = 'Find Mode stopped (microphone released)';
-      setBanner('ok', 'Local microphone Find Mode stopped.');
+      state.dsp.lastStatus = 'Tracker Mode stopped (microphone released)';
+      setBanner('ok', 'Local microphone Tracker Mode stopped.');
       render();
       return;
     }
@@ -2537,7 +2720,7 @@ function attachHandlers() {
       });
       state.dsp.findModeActive = true;
       state.dsp.lastStatus = 'LIVE Mic Listening locally for Double Clap (0 audio recorded or uploaded)';
-      setBanner('ok', 'Real microphone Find Mode active! Clap twice to sound the alarm.');
+      setBanner('ok', 'Real microphone Tracker Mode active! Clap twice to sound the alarm.');
       render();
     } catch (err) {
       state.dsp.findModeActive = false;
@@ -2546,7 +2729,7 @@ function attachHandlers() {
     }
   });
   document.getElementById('btn-dsp-calibrate')?.addEventListener('click', () => {
-    state.dsp.lastStatus = `Noise floor tracking live (${state.dsp.noiseFloorRms} RMS) — turn on Find Mode to sample your room`;
+    state.dsp.lastStatus = `Noise floor tracking live (${state.dsp.noiseFloorRms} RMS) — turn on Tracker Mode to sample your room`;
     setBanner('ok', state.dsp.lastStatus);
     render();
   });
@@ -2865,7 +3048,7 @@ function attachHandlers() {
       const clip = await navigator.clipboard.readText();
       const parsed = decodePairingUri(clip);
       if (!parsed) {
-        setBanner('error', 'Clipboard does not contain a valid Phone Tracker pairing link.');
+        setBanner('error', 'Clipboard does not contain a valid Universal Phone Tracker pairing link.');
         render();
         return;
       }
@@ -3110,8 +3293,34 @@ function attachHandlers() {
 }
 
 function render() {
+  const active = document.activeElement;
+  const activeId =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active.id : '';
+  const selStart =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+      ? active.selectionStart
+      : null;
+  const selEnd =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+      ? active.selectionEnd
+      : null;
+
   rootEl.innerHTML = state.session.accessToken ? renderDashboardShell() : renderAuthView();
   attachHandlers();
+
+  if (activeId) {
+    const nextEl = document.getElementById(activeId);
+    if (nextEl instanceof HTMLInputElement || nextEl instanceof HTMLTextAreaElement) {
+      nextEl.focus({ preventScroll: true });
+      if (selStart !== null && selEnd !== null && nextEl.type !== 'range' && nextEl.type !== 'checkbox') {
+        try {
+          nextEl.setSelectionRange(selStart, selEnd);
+        } catch {
+          // Some input types (e.g. email/number) disallow setSelectionRange
+        }
+      }
+    }
+  }
 
   const mapEl = document.getElementById('live-google-map');
   if (mapEl && state.session.accessToken) {
@@ -3152,6 +3361,14 @@ function render() {
   }
 }
 
+document.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (!target?.closest('.search-box-wrap')) {
+    const dropdown = document.getElementById('global-search-dropdown');
+    if (dropdown) dropdown.style.display = 'none';
+  }
+});
+
 render();
 if (!state.avatarDataUrl) {
   void idbLoadAvatar().then((saved) => {
@@ -3165,7 +3382,7 @@ if (state.session.accessToken) {
   void refreshAll();
 }
 
-// v6.0 Real-Time Cross-Device Ring Listener (3s), Live Hardware Heartbeat (25s) & Live Automation Rule Evaluator
+// v6.1 Real-Time Cross-Device Ring Listener (3s), Live Hardware Heartbeat (25s) & Live Automation Rule Evaluator
 const handledIncomingCommands = new Set<string>();
 const lastAutoRuleRunMs = new Map<string, number>();
 let livePollBusy = false;
@@ -3240,7 +3457,7 @@ async function pollLiveIncomingCommands() {
 
       void showAppNotification(
         'Universal Phone Tracker — Ringing!',
-        `Remote Find alarm (${soundName}) triggered by ${senderName}`,
+        `Remote Tracker alarm (${soundName}) triggered by ${senderName}`,
       );
     }
   } catch {
@@ -3257,7 +3474,7 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v6.0' : 'Chrome Web v6.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v6.1' : 'Chrome Web v6.1',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });

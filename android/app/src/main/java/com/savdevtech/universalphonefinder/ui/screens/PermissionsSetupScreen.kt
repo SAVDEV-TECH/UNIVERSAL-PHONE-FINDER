@@ -91,7 +91,7 @@ fun PermissionsSetupScreen(
 
         PermissionCard(
             title = "Microphone access (Required for clap detection)",
-            description = "Used strictly on-device while you enable Find Mode or run Room Calibration. Audio frames are discarded immediately after feature analysis.",
+            description = "Used strictly on-device while you enable Tracker Mode or run Room Calibration. Audio frames are discarded immediately after feature analysis.",
             granted = perms.hasMicrophone,
             actionLabel = if (perms.hasMicrophone) "Granted" else "Grant Microphone",
             icon = Icons.Default.Mic,
@@ -100,7 +100,7 @@ fun PermissionsSetupScreen(
 
         PermissionCard(
             title = "Notifications (Required for active listening indicator)",
-            description = "Shows an ongoing notification with a one-tap Stop button whenever Find Mode is listening, plus high-priority alerts.",
+            description = "Shows an ongoing notification with a one-tap Stop button whenever Tracker Mode is listening, plus high-priority alerts.",
             granted = perms.hasNotifications,
             actionLabel = if (perms.hasNotifications) "Granted" else "Allow Notifications",
             icon = Icons.Default.Notifications,

@@ -107,7 +107,7 @@ fun HomeScreen(
         // Greeting + Device Health + Quick Find Hero Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("UNIVERSAL PHONE TRACKER v6.0 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = FinderCyan, fontWeight = FontWeight.Bold)
+                Text("UNIVERSAL PHONE TRACKER v6.1 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Hey, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${health.networkLabel}",
@@ -117,17 +117,17 @@ fun HomeScreen(
                 LinearProgressIndicator(
                     progress = { health.healthScorePercent / 100f },
                     modifier = Modifier.fillMaxWidth(),
-                    color = FinderEmerald
+                    color = MaterialTheme.colorScheme.tertiary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { viewModel.toggleFindMode() },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isFindActive) FinderAlertRed else FinderCyan
+                            containerColor = if (isFindActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                         ),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (isFindActive) "Stop Find Mode" else "Start Find Mode", fontWeight = FontWeight.Bold)
+                        Text(if (isFindActive) "Stop Tracker Mode" else "Start Tracker Mode", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { viewModel.triggerQuickTestAlert() },
@@ -137,9 +137,9 @@ fun HomeScreen(
                     }
                 }
                 Text(
-                    text = if (isFindActive) "Listening locally (Clap / Whistle / Snap) • 0 audio stored" else "Find Mode standby • Tap Start Find Mode anytime",
+                    text = if (isFindActive) "Listening locally (Clap / Whistle / Snap) • 0 audio stored" else "Tracker Mode standby • Tap Start Tracker Mode anytime",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isFindActive) FinderEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isFindActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

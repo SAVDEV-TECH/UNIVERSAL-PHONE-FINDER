@@ -110,7 +110,7 @@ fun SettingsScreen(
         // Shortcuts
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("SECURITY & SUPPORT", style = MaterialTheme.typography.labelMedium, color = FinderCyan, fontWeight = FontWeight.Bold)
+                Text("SECURITY & SUPPORT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 OutlinedButton(onClick = onOpenSecurity, modifier = Modifier.fillMaxWidth()) {
                     Text("Open Security Centre (2FA, Sessions & Deletion)")
                 }
@@ -121,7 +121,7 @@ fun SettingsScreen(
                     Text("Replay 10-Step Setup Guide")
                 }
                 Text(
-                    "Universal Phone Tracker v6.0.0 (Build 7)",
+                    "Universal Phone Tracker v6.1.0 (Build 8)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

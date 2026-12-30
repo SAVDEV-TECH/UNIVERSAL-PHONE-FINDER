@@ -52,7 +52,7 @@ data class ListeningRuntimeState(
     val activeClapCount: Int = 0,
     val requiredClaps: Int = 2,
     val inCooldown: Boolean = false,
-    val lastStatusMessage: String = "Find Mode is off",
+    val lastStatusMessage: String = "Tracker Mode is off",
     val calibrationProgress: Float = 0f,
     val lastCalibrationResult: CalibrationResult? = null,
     val sessionStartedAtMs: Long = 0L,
@@ -113,7 +113,7 @@ class FindModeService : Service() {
         if (!hasMicrophonePermission()) {
             _state.value = _state.value.copy(
                 mode = ListeningMode.IDLE,
-                errorMessage = "Microphone permission is required before starting Find Mode."
+                errorMessage = "Microphone permission is required before starting Tracker Mode."
             )
             stopSelf()
             return
@@ -167,7 +167,7 @@ class FindModeService : Service() {
                 ListeningMode.FIND_MODE -> "Listening locally for ${config.pattern.label}"
                 ListeningMode.TEST_MODE -> "Test mode active — clap to verify detection"
                 ListeningMode.CALIBRATING -> "Measuring room ambient noise (stay quiet for 3 seconds)..."
-                ListeningMode.IDLE -> "Find Mode is off"
+                ListeningMode.IDLE -> "Tracker Mode is off"
             }
         )
 
@@ -403,7 +403,7 @@ class FindModeService : Service() {
             liveRms = 0.0,
             activeClapCount = 0,
             inCooldown = false,
-            lastStatusMessage = "Find Mode is off"
+            lastStatusMessage = "Tracker Mode is off"
         )
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

@@ -58,7 +58,7 @@ fun WelcomeScreen(
         InfoCard(
             icon = Icons.Default.Hearing,
             title = "Local-first acoustic detection",
-            body = "Audio frames are analysed on your phone only when you explicitly turn on Find Mode. Raw audio is never saved or uploaded."
+            body = "Audio frames are analysed on your phone only when you explicitly turn on Tracker Mode. Raw audio is never saved or uploaded."
         )
 
         InfoCard(

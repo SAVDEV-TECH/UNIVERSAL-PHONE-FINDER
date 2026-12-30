@@ -11,11 +11,11 @@ enum class ActivityEventKind(val label: String) {
     DETECTION_TRIGGERED("Clap pattern detected"),
     MISSED_PATTERN("Missed pattern (user marked)"),
     FALSE_ACTIVATION("False activation (user marked)"),
-    REMOTE_COMMAND_SENT("Remote Find sent"),
-    REMOTE_COMMAND_RECEIVED("Remote Find received"),
+    REMOTE_COMMAND_SENT("Remote Tracker sent"),
+    REMOTE_COMMAND_RECEIVED("Remote Tracker received"),
     CALIBRATION_COMPLETED("Room calibration completed"),
-    FIND_MODE_STARTED("Find Mode started"),
-    FIND_MODE_STOPPED("Find Mode stopped")
+    FIND_MODE_STARTED("Tracker Mode started"),
+    FIND_MODE_STOPPED("Tracker Mode stopped")
 }
 
 data class FinderActivityEntry(

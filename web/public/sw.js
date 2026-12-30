@@ -1,4 +1,4 @@
-const CACHE_NAME = 'upt-pwa-v6';
+const CACHE_NAME = 'upt-pwa-v6-1';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

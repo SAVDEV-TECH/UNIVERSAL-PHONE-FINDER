@@ -21,7 +21,7 @@ enum class AutomationAction(val label: String) {
     FLASH_TORCH_GENTLE_CHIME("Flashlight Blink + Gentle Chime"),
     TRIGGER_LOUD_ALARM("Trigger Loud Repeating Alarm"),
     NOTIFY_TRUSTED_PEOPLE("Alert Trusted People"),
-    ENABLE_FIND_MODE("Auto-Enable Local Find Mode")
+    ENABLE_FIND_MODE("Auto-Enable Local Tracker Mode")
 }
 
 data class AutomationRule(

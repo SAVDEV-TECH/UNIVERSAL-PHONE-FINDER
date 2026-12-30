@@ -121,7 +121,7 @@ fun OnboardingScreen(
                 when (step) {
                     1 -> {
                         Icon(Icons.Default.PhonelinkLock, contentDescription = null, tint = FinderCyan)
-                        Text("Welcome to Universal Phone Tracker v6.0", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Welcome to Universal Phone Tracker v6.1", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(
                             "Find misplaced Android phones instantly with 100% on-device sound detection (Clap, Whistle, Finger Snap) and secure remote ringing across all your trusted devices.",
                             style = MaterialTheme.typography.bodyMedium
@@ -212,7 +212,7 @@ fun OnboardingScreen(
                     6 -> {
                         Icon(Icons.Default.Mic, contentDescription = null, tint = FinderCyan)
                         Text("Microphone Permission", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("Used ONLY while you explicitly turn on Find Mode to detect claps, whistles, or finger snaps locally on this phone. Zero audio is saved or transmitted.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Used ONLY while you explicitly turn on Tracker Mode to detect claps, whistles, or finger snaps locally on this phone. Zero audio is saved or transmitted.", style = MaterialTheme.typography.bodyMedium)
                         Button(
                             onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                             enabled = !perms.hasMicrophone
@@ -223,7 +223,7 @@ fun OnboardingScreen(
                     7 -> {
                         Icon(Icons.Default.Notifications, contentDescription = null, tint = FinderCyan)
                         Text("Notification Permission", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("Shows a transparent status bar indicator with a 1-tap Stop button whenever Find Mode is listening, and delivers Remote Ring alerts reliably.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Shows a transparent status bar indicator with a 1-tap Stop button whenever Tracker Mode is listening, and delivers Remote Ring alerts reliably.", style = MaterialTheme.typography.bodyMedium)
                         Button(
                             onClick = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

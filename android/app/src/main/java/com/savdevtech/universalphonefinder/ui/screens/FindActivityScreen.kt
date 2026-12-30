@@ -161,7 +161,7 @@ fun FindActivityScreen(viewModel: FinderViewModel) {
 
         if (metrics.recentEntries.isEmpty()) {
             Text(
-                text = "No events recorded yet. Start Find Mode or Live Clap Test to populate activity.",
+                text = "No events recorded yet. Start Tracker Mode or Live Clap Test to populate activity.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

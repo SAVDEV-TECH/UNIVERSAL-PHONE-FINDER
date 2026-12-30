@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v6.0.0)'
+        description: 'Release tag (e.g. v6.1.0)'
         required: true
-        default: 'v6.0.0'
+        default: 'v6.1.0'
 
 permissions:
   contents: write
@@ -46,15 +46,18 @@ jobs:
           NOTES=$(cat <<EOF
           ## Universal Phone Tracker ${TAG_NAME} (Android)
 
-          Installable Android APK (Android 8.0 / API 26+, verified on 14/14 JUnit tests).
+          Installable Android APK (Android 8.0 / API 26+, verified on JUnit tests).
 
           ### What's New in ${TAG_NAME}
+          - **Instant Search Fix (v6.1)**: Typing a phone name or model in Search now filters smoothly without ever losing keyboard focus, plus a live quick-search dropdown & 1-tap clear button.
+          - **100% Universal Phone Tracker Branding (v6.1)**: Unified every screen, tab, notification, and button across Web & Android to **Universal Phone Tracker** and **Tracker Mode**.
+          - **Upgraded High-Contrast Light Theme (v6.1)**: Crisp porcelain & pure-white elevated cards, bright light-mode Pairing Wizard & Track My Device map, rich ocean-blue & indigo accents, and Material 3 light contrast polish on Android.
           - **Live Interactive Google Maps + Cloud Trusted Zones (v5.0)**: Real GPS plotting with Google Maps Advanced Markers, Live GPS Watch, Haversine geofencing, and Screen Wake Lock.
           - **Cloud Trusted People & Live Smart Automations (v6.0)**: Permanently synced emergency contacts, 1-tap emergency lost-device alert sharing, and cloud-synced When/Then automation rules.
           - **100% Real Devices & Cloud Firestore Persistence**: Zero fake demo devices or sample sessions; accounts and paired devices stay permanently saved in Google Cloud Firestore.
           - **Real-Time Cross-Device Ringing & Installable Chrome App (PWA)**: Ring your Android or Chrome App phone in real time with Web Audio/Alarm + Vibration, or install straight from Chrome.
           - **10-Step Professional Guided Onboarding** (Account, 2FA, Device Registration, Permissions, Local Alarm Test & QR Pairing)
-          - **Home Dashboard** with Lematinho's permanent profile picture, live Device Health %, and Find Mode quick controls
+          - **Home Dashboard** with Lematinho's permanent profile picture, live Device Health %, and Tracker Mode quick controls
           - **Local On-Device Sound Detection (Zero Audio Stored)**: Double Clap, Triple Clap, Whistle (P1), Finger Snap (P1)
           - **Smart Device Pairing**: QR Code generator, ZXing Camera Scanner, 6-digit expiring codes & explicit approval
           - **Lost Phone Recovery**: Lost Phone Mode lock-screen preview, Last Known offline info, Opt-in Trusted Zones & Google/Apple escalation
