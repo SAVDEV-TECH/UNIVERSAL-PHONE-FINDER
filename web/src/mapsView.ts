@@ -70,18 +70,6 @@ export async function mountLiveDeviceMap(opts: {
     }
   };
 
-  if (pins.length === 0 && zones.length === 0) {
-    container.innerHTML = `
-      <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:8px;color:var(--text-muted);">
-        <div style="font-size:15px;font-weight:700;color:var(--text);">No Real GPS Coordinates Shared Yet</div>
-        <div style="font-size:13px;max-width:420px;">
-          Universal Phone Tracker never shows fake locations. Tap <strong>Share Real GPS Now</strong> or turn on <strong>Live GPS Watch</strong> to plot your real devices on Google Maps.
-        </div>
-      </div>
-    `;
-    return;
-  }
-
   installAuthFailureHook(showError);
   if (authFailedMessage) {
     showError(authFailedMessage);
@@ -104,14 +92,18 @@ export async function mountLiveDeviceMap(opts: {
     const { AdvancedMarkerElement, PinElement } = (await importLibrary('marker')) as google.maps.MarkerLibrary;
     const { LatLngBounds } = (await importLibrary('core')) as google.maps.CoreLibrary;
 
+    const hasRealTargets = pins.length > 0 || zones.length > 0;
+    // Default clean overview (Nigeria) with ZERO fake pins until real GPS is shared
     const first = pins[0]
       ? { lat: pins[0].lat, lng: pins[0].lng }
-      : { lat: zones[0].lat, lng: zones[0].lng };
+      : zones[0]
+        ? { lat: zones[0].lat, lng: zones[0].lng }
+        : { lat: 9.082, lng: 8.6753 };
 
     container.innerHTML = '';
     const map = new Map(container, {
       center: first,
-      zoom: 14,
+      zoom: hasRealTargets ? 15 : 6,
       mapId,
       gestureHandling: 'greedy',
       internalUsageAttributionIds: ['gmp_git_agentskills_v1'],
@@ -125,10 +117,10 @@ export async function mountLiveDeviceMap(opts: {
         map,
         center: { lat: z.lat, lng: z.lng },
         radius: z.radiusMeters,
-        strokeColor: '#22d3ee',
+        strokeColor: '#0ea5e9',
         strokeOpacity: 0.9,
         strokeWeight: 2,
-        fillColor: '#22d3ee',
+        fillColor: '#0ea5e9',
         fillOpacity: 0.14,
       });
       bounds.extend({ lat: z.lat, lng: z.lng });
@@ -136,8 +128,8 @@ export async function mountLiveDeviceMap(opts: {
 
     for (const p of pins) {
       const pinEl = new PinElement({
-        background: p.online ? '#06b6d4' : '#f43f5e',
-        borderColor: p.online ? '#0e7490' : '#9f1239',
+        background: p.online ? '#0ea5e9' : '#f43f5e',
+        borderColor: p.online ? '#0369a1' : '#9f1239',
         glyphColor: '#ffffff',
         glyphText: p.name.slice(0, 1).toUpperCase(),
       });
@@ -152,12 +144,15 @@ export async function mountLiveDeviceMap(opts: {
         div.style.color = '#0f172a';
         div.style.fontFamily = 'Inter, sans-serif';
         div.style.fontSize = '13px';
+        div.style.lineHeight = '1.45';
+        const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.lat},${p.lng}`)}`;
         div.innerHTML = `
           <strong>${p.name.replaceAll('<', '&lt;')}</strong><br/>
           <span>${p.model.replaceAll('<', '&lt;')}</span><br/>
-          <span>Status: <b>${p.online ? 'Online' : 'Offline (Last Known)'}</b></span><br/>
+          <span>Status: <b>${p.online ? 'Online (Live)' : 'Offline (Last Known)'}</b></span><br/>
           <span>Battery: ${p.battery !== null ? `${p.battery}%` : 'N/A'} • ${p.network.replaceAll('<', '&lt;')}</span><br/>
-          <span style="font-size:11px;color:#475569;">Last seen: ${p.lastSeenLabel.replaceAll('<', '&lt;')}</span>
+          <span style="font-size:11px;color:#475569;">Updated: ${p.lastSeenLabel.replaceAll('<', '&lt;')}</span><br/>
+          <a href="${mapsLink}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;color:#0284c7;font-weight:700;text-decoration:none;">Open Directions in Google Maps &rarr;</a>
         `;
         infoWindow.setContent(div);
         infoWindow.open({ map, anchor: marker });

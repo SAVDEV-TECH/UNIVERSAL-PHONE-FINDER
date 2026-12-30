@@ -1,17 +1,17 @@
-const CACHE_NAME = 'upt-pwa-v6-2';
+const CACHE_NAME = 'upt-pwa-v6-3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css?v=6.2',
-  '/app.js?v=6.2',
+  '/styles.css?v=6.3',
+  '/app.js?v=6.3',
   '/api.js',
   '/qr.js',
   '/deviceRuntime.js',
   '/mapsView.js',
   '/defaultAvatar.js',
-  '/manifest.webmanifest?v=6.2',
-  '/icon-192.png?v=6.2',
-  '/icon-512.png?v=6.2',
+  '/manifest.webmanifest?v=6.3',
+  '/icon-192.png?v=6.3',
+  '/icon-512.png?v=6.3',
   '/lematinho-avatar.jpg',
 ];
 

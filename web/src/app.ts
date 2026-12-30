@@ -672,7 +672,7 @@ function deviceLabelById(id: string): string {
 
 // Flagship Universal Phone Tracker App Icon (Glass GPS Locator Pin + Smartphone + Precision Radar Rings)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=6.2" alt="Universal Phone Tracker" width="38" height="38" />
+  <img class="brand-mark" src="./icon-192.png?v=6.3" alt="Universal Phone Tracker" width="38" height="38" />
 `;
 
 const BRAND_LOCKUP = `
@@ -680,7 +680,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v6.2</span>
+      <span class="brand-ver">v6.3</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -795,10 +795,10 @@ function renderAuthView(): string {
         <div class="sidebar-brand" style="padding:0 0 16px;">
           ${BRAND_LOCKUP}
         </div>
-        <div class="card-eyebrow">REAL MULTI-DEVICE TRACKER • CLOUD PERSISTENCE</div>
+        <div class="card-eyebrow">SIMPLE • REAL GOOGLE MAPS GPS • ALL PHONES</div>
         <h2 class="card-title" style="margin-bottom:8px;">Sign In to Universal Phone Tracker</h2>
         <p class="muted" style="margin:0 0 16px;">
-          Sign in on each of your real phones (Infinix, Tecno, Samsung, Pixel, iPhone, or PC) using the same account. Your devices auto-register with live battery, GPS opt-in, and real-time Remote Ringing.
+          Create one account, then sign in on your phones (Infinix, Tecno, Samsung, iPhone, or PC) to locate them on real Google Maps and ring them anytime.
         </p>
         ${
           state.banner
@@ -807,17 +807,20 @@ function renderAuthView(): string {
         }
         <form id="auth-form">
           <div class="field">
-            <label for="api-url">Backend API URL</label>
-            <input id="api-url" type="url" required value="${escapeHtml(state.session.apiBaseUrl)}" />
-          </div>
-          <div class="field">
-            <label for="auth-email">Email or phone</label>
+            <label for="auth-email">Your Email or Phone Number</label>
             <input id="auth-email" type="text" required value="${escapeHtml(state.session.email)}" placeholder="you@example.com" />
           </div>
           <div class="field">
-            <label for="auth-password">Password (minimum 8 characters)</label>
-            <input id="auth-password" type="password" required minlength="8" placeholder="••••••••" />
+            <label for="auth-password">Password (at least 8 characters)</label>
+            <input id="auth-password" type="password" required minlength="8" placeholder="Enter your password" />
           </div>
+          <details style="margin:6px 0 10px;">
+            <summary class="muted" style="cursor:pointer;font-size:12px;">Advanced Server Settings (automatic)</summary>
+            <div class="field" style="margin-top:8px;margin-bottom:0;">
+              <label for="api-url">Server Address</label>
+              <input id="api-url" type="url" required value="${escapeHtml(state.session.apiBaseUrl)}" />
+            </div>
+          </details>
           <div class="row" style="margin-top:14px;">
             <button type="submit" class="btn" style="flex:1;" ${state.busy ? 'disabled' : ''}>Sign In</button>
             <button type="button" id="btn-register-account" class="btn btn-purple" style="flex:1;" ${state.busy ? 'disabled' : ''}>Create Account</button>
@@ -1086,24 +1089,28 @@ function renderHomeGreetingAndConnections(): string {
   const healthPct = state.devices.length > 0 ? Math.round((onlineCount / state.devices.length) * 100) : 100;
   const quickTarget = state.devices.find((d) => d.id !== state.session.companionDeviceId && isDeviceLinkedToCompanion(d.id))
     ?? state.devices.find((d) => d.id !== state.session.companionDeviceId);
+  const hasRealGps = state.devices.some((d) => d.location_sharing_enabled && Boolean(parseLatLng(d.last_known_location)));
+  const hasPairedPhone = state.links.some((l) => l.status === 'active');
 
   const tiles = state.devices
     .slice(0, 6)
     .map((d) => {
       const t = getDeviceTelemetry(d);
+      const coords = d.location_sharing_enabled ? parseLatLng(d.last_known_location) : null;
       return `
         <div class="conn-tile ${t.online ? 'online' : ''} btn-open-detail" data-dev-id="${escapeHtml(d.id)}" role="button" tabindex="0">
           <div class="conn-tile-top">
-            <span class="muted" style="font-size:11.5px;font-weight:600;color:${t.online ? 'var(--emerald)' : 'var(--text-muted)'};">${t.online ? 'online' : 'offline'}</span>
+            <span class="muted" style="font-size:11.5px;font-weight:600;color:${t.online ? 'var(--emerald)' : 'var(--text-muted)'};">${t.online ? 'Online' : 'Offline'}</span>
             <span class="conn-switch ${t.online ? 'on' : ''}"></span>
           </div>
           <div>
             <strong>${escapeHtml(d.device_name)}</strong>
-            <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)}${t.isSelf ? ' • This Device' : ''}</div>
+            <div class="muted" style="font-size:11.5px;">${escapeHtml(t.model)}${t.isSelf ? ' • This Phone' : ''}</div>
+            <div class="muted" style="font-size:11px;margin-top:2px;">${coords ? 'GPS Location Ready' : 'Tap Locate Now to share GPS'}</div>
           </div>
           <div class="row" style="justify-content:space-between;margin-top:auto;">
             ${renderBatteryPill(t.battery)}
-            <span class="action-link" style="font-size:11.5px;">Details &rarr;</span>
+            <span class="action-link" style="font-size:11.5px;">Open &rarr;</span>
           </div>
         </div>
       `;
@@ -1113,30 +1120,65 @@ function renderHomeGreetingAndConnections(): string {
   return `
     <div class="greet-card">
       <div>
-        <div class="card-eyebrow">${escapeHtml(today)} • DEVICE HEALTH ${healthPct}%</div>
+        <div class="card-eyebrow">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE</div>
         <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
-        <div class="muted">Real connected devices: <strong>${onlineCount}/${state.devices.length} online</strong> • Open this URL on your other phone &amp; sign in with the same account to link it automatically.</div>
+        <div class="muted">Track your phones on real Google Maps, ring them loudly from anywhere, or clap twice to find this phone.</div>
       </div>
       <div class="row">
+        <button type="button" class="btn btn-share-gps" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>Locate This Phone Now</button>
         ${
           quickTarget
             ? isDeviceLinkedToCompanion(quickTarget.id)
-              ? `<button class="btn btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">Quick Ring ${escapeHtml(quickTarget.device_name)}</button>`
-              : `<button class="btn btn-quick-pair" data-target="${escapeHtml(quickTarget.id)}">Pair ${escapeHtml(quickTarget.device_name)}</button>`
-            : ''
+              ? `<button type="button" class="btn btn-purple btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">Ring ${escapeHtml(quickTarget.device_name)}</button>`
+              : `<button type="button" class="btn btn-purple btn-quick-pair" data-target="${escapeHtml(quickTarget.id)}">Pair ${escapeHtml(quickTarget.device_name)}</button>`
+            : `<button type="button" class="btn btn-secondary nav-jump" data-jump="devices">+ Connect 2nd Phone</button>`
         }
-        <button class="btn btn-secondary nav-jump" data-jump="devices">+ Pair Another Phone</button>
+      </div>
+    </div>
+
+    <!-- Easy 3-Step Quick Start Guide -->
+    <div class="panel-card">
+      <div class="card-eyebrow">EASY 3-STEP GUIDE — NO CONFUSION</div>
+      <div class="card-title-row" style="margin-bottom:10px;">
+        <h3 class="card-title">How to Use Universal Phone Tracker</h3>
+        <button type="button" class="btn btn-secondary btn-copy-app-url" style="padding:6px 12px;font-size:12px;">Copy Link for 2nd Phone</button>
+      </div>
+      <div class="device-grid-3">
+        <div class="stat-mini" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="label">${hasRealGps ? '✓ STEP 1 DONE' : 'STEP 1 • REAL LOCATION'}</div>
+          <div class="val" style="font-size:13.5px;">See Your Real Location</div>
+          <div class="muted" style="font-size:12px;">Tap below and allow GPS so your phone appears on the real Google Map.</div>
+          <button type="button" class="btn btn-share-gps" style="margin-top:auto;width:100%;padding:7px 10px;font-size:12px;" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>
+            ${hasRealGps ? 'Update My Real GPS' : 'Locate This Phone Now'}
+          </button>
+        </div>
+        <div class="stat-mini" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="label">${hasPairedPhone ? '✓ STEP 2 DONE' : 'STEP 2 • ADD ANOTHER PHONE'}</div>
+          <div class="val" style="font-size:13.5px;">Connect Infinix, Tecno, Samsung or iPhone</div>
+          <div class="muted" style="font-size:12px;">Open this link on your other phone, sign in with the same email &amp; tap <strong>Pair Now</strong>.</div>
+          <button type="button" class="btn btn-secondary nav-jump" data-jump="devices" style="margin-top:auto;width:100%;padding:7px 10px;font-size:12px;">
+            Open Connect Guide &rarr;
+          </button>
+        </div>
+        <div class="stat-mini" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="label">STEP 3 • RING OR CLAP</div>
+          <div class="val" style="font-size:13.5px;">Make Any Phone Ring Loudly</div>
+          <div class="muted" style="font-size:12px;">Ring a lost phone from here, or turn on Clap Detector so clapping twice rings this phone.</div>
+          <button type="button" class="btn btn-secondary nav-jump" data-jump="find" style="margin-top:auto;width:100%;padding:7px 10px;font-size:12px;">
+            Ring &amp; Clap Controls &rarr;
+          </button>
+        </div>
       </div>
     </div>
 
     <div class="panel-card">
-      <div class="card-eyebrow">HOME DASHBOARD — REAL DEVICE CONNECTIONS</div>
+      <div class="card-eyebrow">YOUR PHONES</div>
       <div class="card-title-row">
-        <h3 class="card-title">Your Real Connected Devices</h3>
-        <span class="tag-live">TAP ANY DEVICE FOR DETAILS</span>
+        <h3 class="card-title">Connected Phones (${state.devices.length})</h3>
+        <span class="tag-live">TAP ANY PHONE TO VIEW OR RING</span>
       </div>
       <div class="conn-grid">
-        ${tiles || '<div class="muted">Registering this device automatically...</div>'}
+        ${tiles || '<div class="muted">Setting up this phone automatically...</div>'}
       </div>
     </div>
   `;
@@ -1255,54 +1297,79 @@ function renderGuidedPairingWizard(): string {
 }
 
 function renderFindMyDeviceMapCard(): string {
-  const list = state.devices.slice(0, 4);
-  const isLight = state.theme === 'light';
-  const mapBg = isLight ? '#e8f1fb' : '#0f1b45';
-  const roadMajor = isLight ? '#ffffff' : '#1b306e';
-  const roadMinor = isLight ? '#d5e4f5' : '#16285c';
-  const parkFill = isLight ? '#c8eedf' : '#133d55';
-  const pinHole = isLight ? '#ffffff' : '#0c1433';
+  const me = state.session.companionDeviceId;
+  const list = state.devices;
+  const gpsCount = list.filter((d) => d.location_sharing_enabled && Boolean(parseLatLng(d.last_known_location))).length;
   return `
     <div class="fmd-card">
-      <div class="fmd-header">
-        <span>Track My Device</span>
-        <span class="tag-live">${state.trustedLocationConsent ? 'OPT-IN MAP READY' : 'LAST-KNOWN VIEW'}</span>
+      <div class="fmd-header" style="flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:15px;font-weight:700;">Live Phone Location (Real Google Maps)</div>
+          <div class="muted" style="font-size:12px;font-weight:400;">
+            ${
+              gpsCount > 0
+                ? `${gpsCount} ${gpsCount === 1 ? 'phone' : 'phones'} pinned with real GPS. Tap any pin on the map for directions.`
+                : 'Tap "Locate This Phone Now" below to drop your real GPS pin on Google Maps.'
+            }
+          </div>
+        </div>
+        <div class="row" style="gap:8px;">
+          <button type="button" class="btn btn-share-gps" style="padding:7px 12px;font-size:12.5px;" ${!me || state.busy ? 'disabled' : ''}>Locate This Phone Now</button>
+          <button type="button" class="btn ${liveGpsWatcher.active ? 'btn-danger' : 'btn-secondary'} btn-toggle-gps-watch" style="padding:7px 12px;font-size:12.5px;" ${!me ? 'disabled' : ''}>
+            ${liveGpsWatcher.active ? 'Stop Live Tracking' : 'Auto-Track Live'}
+          </button>
+        </div>
       </div>
-      <div class="fmd-map-wrap">
-        <svg viewBox="0 0 420 215" width="100%" height="215" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Universal Phone Tracker stylized map">
-          <rect width="420" height="215" fill="${mapBg}"/>
-          <path d="M0 40 L420 120 M60 0 L190 215 M230 0 L370 215 M0 160 L420 65 M140 0 L40 215" stroke="${roadMajor}" stroke-width="10"/>
-          <path d="M12 110 L420 185 M310 0 L240 215" stroke="${roadMinor}" stroke-width="6"/>
-          <rect x="35" y="120" width="65" height="45" rx="6" fill="${parkFill}" opacity="0.8"/>
-          <rect x="275" y="30" width="80" height="50" rx="6" fill="${parkFill}" opacity="0.8"/>
-          <!-- Offline/Last-Known Red Radar Dot -->
-          <circle cx="112" cy="86" r="24" fill="#ef4444" opacity="0.22"/>
-          <circle cx="112" cy="86" r="5" fill="#ef4444"/>
-          <!-- Live Online Green Pin + Pulse -->
-          <circle cx="248" cy="128" r="34" fill="#10b981" opacity="0.22"/>
-          <path d="M248 64 C230 64 218 78 218 95 C218 116 248 142 248 142 C248 142 278 116 278 95 C278 78 266 64 248 64 Z" fill="#10b981"/>
-          <circle cx="248" cy="94" r="10" fill="${pinHole}"/>
-        </svg>
+      <div id="live-google-map-alert" role="alert" class="banner error" style="display:none;margin:10px 14px 0;"></div>
+      <div class="fmd-map-wrap" style="height:320px;">
+        <div id="live-google-map" style="width:100%;height:100%;"></div>
       </div>
       <div class="fmd-list">
         ${
           list.length === 0
-            ? '<div class="muted">No devices registered yet.</div>'
+            ? '<div class="muted">Setting up your phone automatically...</div>'
             : list
                 .map((d) => {
                   const t = getDeviceTelemetry(d);
+                  const coords = d.location_sharing_enabled ? parseLatLng(d.last_known_location) : null;
+                  const mapsUrl = coords
+                    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`
+                    : '';
+                  const linked = isDeviceLinkedToCompanion(d.id);
                   return `
-                    <div class="fmd-row btn-open-detail" data-dev-id="${escapeHtml(d.id)}">
-                      <div class="row" style="gap:10px;">
+                    <div class="fmd-row" style="flex-wrap:wrap;">
+                      <div class="row btn-open-detail" data-dev-id="${escapeHtml(d.id)}" style="gap:10px;flex:1;min-width:190px;cursor:pointer;">
                         <div class="fmd-circle ${t.online ? 'green' : 'red'}">
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>
                         </div>
                         <div>
-                          <div style="font-weight:700;font-size:13px;">${escapeHtml(d.device_name)}</div>
-                          <div class="muted" style="font-size:11.5px;">Last seen ${escapeHtml(fmtTime(d.last_seen_at))} • ${t.online ? 'LIVE' : 'LAST KNOWN'}</div>
+                          <div style="font-weight:700;font-size:13.5px;">${escapeHtml(d.device_name)}${t.isSelf ? ' (This Phone)' : ''}</div>
+                          <div class="muted" style="font-size:12px;">
+                            ${
+                              coords
+                                ? `Real GPS: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)} • Updated ${escapeHtml(fmtTime(d.last_seen_at))}`
+                                : `Location not shared yet • Open app on this phone & tap "Locate This Phone Now"`
+                            }
+                          </div>
                         </div>
                       </div>
-                      <button type="button" class="fmd-info-btn" title="Open Device Details">i</button>
+                      <div class="row" style="gap:6px;">
+                        ${
+                          coords
+                            ? `<a class="btn btn-secondary" href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="padding:5px 10px;font-size:12px;text-decoration:none;">Directions</a>
+                               <button type="button" class="btn btn-secondary btn-share-loc-wa" data-dev-id="${escapeHtml(d.id)}" style="padding:5px 10px;font-size:12px;">WhatsApp</button>`
+                            : t.isSelf
+                              ? `<button type="button" class="btn btn-share-gps" style="padding:5px 10px;font-size:12px;">Get My GPS</button>`
+                              : ''
+                        }
+                        ${
+                          !t.isSelf && linked && me
+                            ? `<button type="button" class="btn btn-quick-ring" data-target="${escapeHtml(d.id)}" style="padding:5px 10px;font-size:12px;">Ring</button>`
+                            : !t.isSelf && me
+                              ? `<button type="button" class="btn btn-purple btn-quick-pair" data-target="${escapeHtml(d.id)}" style="padding:5px 10px;font-size:12px;">Pair Now</button>`
+                              : ''
+                        }
+                      </div>
                     </div>
                   `;
                 })
@@ -1317,90 +1384,77 @@ function renderDashboardHome(): string {
   const d = state.dsp;
   return `
     ${renderHomeGreetingAndConnections()}
+    ${renderFindMyDeviceMapCard()}
     ${renderKpiRow()}
     <div class="split-grid">
       <div class="col-stack">
         <div class="panel-card glow-cyan">
-          <div class="card-eyebrow">LOCAL DSP &amp; QUICK RING CONTROLS</div>
+          <div class="card-eyebrow">CLAP OR WHISTLE TO FIND THIS PHONE</div>
           <div class="card-title-row">
-            <h3 class="card-title">Sound Detection Triggers</h3>
-            <button class="action-link nav-jump" data-jump="find">Open Track Phone &rarr;</button>
+            <h3 class="card-title">Sound Triggers (100% Private)</h3>
+            <button class="action-link nav-jump" data-jump="find">More Controls &rarr;</button>
           </div>
+          <p class="muted" style="margin:0 0 12px;font-size:12.5px;">
+            Turn on any sound below, then tap <strong>Start Listening for Claps</strong> — when your phone is under a pillow or across the room, clap twice and it rings loudly. Nothing is recorded.
+          </p>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Trigger</th>
-                  <th>Scope</th>
-                  <th>Status</th>
-                  <th>Test</th>
+                  <th>Sound</th>
+                  <th>How It Works</th>
+                  <th>On / Off</th>
+                  <th>Try It</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td><strong>Double Clap</strong></td>
-                  <td class="muted">Local DSP</td>
+                  <td class="muted">Clap twice quickly</td>
                   <td>
                     <button class="toggle-pill ${d.doubleClapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="doubleClap">
-                      <span>${d.doubleClapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
+                      <span>${d.doubleClapEnabled ? 'On' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link btn-dsp-sim" data-sim="doubleClap">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="doubleClap">Test Alarm</button></td>
                 </tr>
                 <tr>
                   <td><strong>Triple Clap</strong></td>
-                  <td class="muted">Local DSP</td>
+                  <td class="muted">Clap 3 times (noisy room)</td>
                   <td>
                     <button class="toggle-pill ${d.tripleClapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="tripleClap">
-                      <span>${d.tripleClapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
+                      <span>${d.tripleClapEnabled ? 'On' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link btn-dsp-sim" data-sim="tripleClap">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="tripleClap">Test Alarm</button></td>
                 </tr>
                 <tr>
-                  <td><strong>Whistle (P1)</strong></td>
-                  <td class="muted">1.1-3.4kHz</td>
+                  <td><strong>Whistle</strong></td>
+                  <td class="muted">Whistle once clearly</td>
                   <td>
                     <button class="toggle-pill ${d.whistleEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="whistle">
-                      <span>${d.whistleEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
+                      <span>${d.whistleEnabled ? 'On' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link btn-dsp-sim" data-sim="whistle">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="whistle">Test Alarm</button></td>
                 </tr>
                 <tr>
                   <td><strong>Finger Snap</strong></td>
-                  <td class="muted">&gt;1.8kHz</td>
+                  <td class="muted">Snap fingers twice</td>
                   <td>
                     <button class="toggle-pill ${d.snapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="snap">
-                      <span>${d.snapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span>
+                      <span>${d.snapEnabled ? 'On' : 'Off'}</span><span class="knob"></span>
                     </button>
                   </td>
-                  <td><button class="action-link btn-dsp-sim" data-sim="snap">Test</button></td>
+                  <td><button class="action-link btn-dsp-sim" data-sim="snap">Test Alarm</button></td>
                 </tr>
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div class="panel-card">
-          <div class="card-title-row" style="margin-bottom:8px;">
-            <h3 class="card-title">Permissions &amp; DSP Manager</h3>
-          </div>
-          <div class="dual-charts">
-            ${renderGroupedBarChartSvg([
-              { label: 'clap', values: [96, 68, 38] },
-              { label: 'whistle', values: [92, 62, 44] },
-            ])}
-            ${renderGroupedBarChartSvg([
-              { label: 'snap', values: [88, 56, 36] },
-              { label: 'mic', values: [80, 66, 94] },
-              { label: 'alert', values: [86, 96, 62] },
-            ])}
-          </div>
-          <div class="chart-legend">
-            <span class="legend-item"><span class="legend-swatch" style="background:#22d3ee"></span>recall</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#c084fc"></span>accuracy</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#818cf8"></span>trust</span>
+          <div class="row" style="margin-top:12px;">
+            <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}" style="width:100%;">
+              ${d.findModeActive ? 'Stop Listening for Claps' : 'Start Listening for Claps on This Phone'}
+            </button>
           </div>
         </div>
       </div>
@@ -1496,43 +1550,43 @@ function renderFindPhoneTab(): string {
       </div>
     </div>
 
-    <!-- Feature 5: Advanced Sound Detection (100% Local DSP) -->
+    <!-- Clap, Snap & Whistle Sound Detection -->
     <div class="panel-card">
-      <div class="card-eyebrow">5. ADVANCED SOUND DETECTION (100% LOCAL ON-DEVICE DSP)</div>
+      <div class="card-eyebrow">CLAP OR WHISTLE TO FIND THIS PHONE</div>
       <div class="card-title-row">
-        <h3 class="card-title">Clap, Snap, Whistle &amp; Custom Patterns</h3>
-        <span class="tag-live">AUDIO RECOGNITION RUNS LOCALLY • 0 BYTES UPLOADED</span>
+        <h3 class="card-title">Clap, Snap &amp; Whistle Detector</h3>
+        <span class="tag-live">100% PRIVATE • NOTHING RECORDED</span>
       </div>
       <p class="muted" style="margin:0 0 12px;">
-        Status: <strong>${escapeHtml(d.lastStatus)}</strong> • Adaptive Noise Floor: <span class="mono">${d.noiseFloorRms.toFixed(4)} RMS</span>
+        Status: <strong>${escapeHtml(d.lastStatus)}</strong>
       </p>
       <div class="split-grid">
         <div class="col-stack" style="gap:10px;">
           <div class="row" style="justify-content:space-between;">
-            <div><strong>Double Clap</strong><div class="muted">2 sharp broadband claps (450Hz+ HPF)</div></div>
-            <button class="toggle-pill ${d.doubleClapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="doubleClap"><span>${d.doubleClapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+            <div><strong>Double Clap</strong><div class="muted">Clap your hands twice — phone rings loudly</div></div>
+            <button class="toggle-pill ${d.doubleClapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="doubleClap"><span>${d.doubleClapEnabled ? 'On' : 'Off'}</span><span class="knob"></span></button>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <div><strong>Triple Clap</strong><div class="muted">3 rhythmic claps for extra noise immunity</div></div>
-            <button class="toggle-pill ${d.tripleClapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="tripleClap"><span>${d.tripleClapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+            <div><strong>Triple Clap</strong><div class="muted">Clap 3 times — best when TV or music is on</div></div>
+            <button class="toggle-pill ${d.tripleClapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="tripleClap"><span>${d.tripleClapEnabled ? 'On' : 'Off'}</span><span class="knob"></span></button>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <div><strong>Finger Snap</strong><div class="muted">Ultra-short &lt;=80 ms high-frequency impulse</div></div>
-            <button class="toggle-pill ${d.snapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="snap"><span>${d.snapEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+            <div><strong>Finger Snap</strong><div class="muted">Snap your fingers clearly to trigger alarm</div></div>
+            <button class="toggle-pill ${d.snapEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="snap"><span>${d.snapEnabled ? 'On' : 'Off'}</span><span class="knob"></span></button>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <div><strong>Whistle</strong><div class="muted">Hann-windowed 1.15–3.4 kHz tonal purity</div></div>
-            <button class="toggle-pill ${d.whistleEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="whistle"><span>${d.whistleEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+            <div><strong>Whistle</strong><div class="muted">Whistle once to make your phone ring</div></div>
+            <button class="toggle-pill ${d.whistleEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="whistle"><span>${d.whistleEnabled ? 'On' : 'Off'}</span><span class="knob"></span></button>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <div><strong>Custom Sound Pattern (${escapeHtml(d.customPatternName)})</strong><div class="muted">User-defined local acoustic sequence</div></div>
-            <button class="toggle-pill ${d.customPatternEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="custom"><span>${d.customPatternEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+            <div><strong>Custom Pattern (${escapeHtml(d.customPatternName)})</strong><div class="muted">Your own custom sound combination</div></div>
+            <button class="toggle-pill ${d.customPatternEnabled ? 'on' : 'off'} btn-toggle-dsp" data-trigger="custom"><span>${d.customPatternEnabled ? 'On' : 'Off'}</span><span class="knob"></span></button>
           </div>
         </div>
 
         <div class="col-stack" style="gap:12px;">
           <div class="field">
-            <label for="dsp-custom-pattern">Custom Sound Pattern Sequence</label>
+            <label for="dsp-custom-pattern">Custom Sound Pattern</label>
             <select id="dsp-custom-pattern">
               ${['Clap-Clap-Snap', 'Whistle-Clap', 'Double-Snap', 'Clap-Whistle-Clap']
                 .map((p) => `<option value="${p}" ${d.customPatternName === p ? 'selected' : ''}>${p}</option>`)
@@ -1540,19 +1594,19 @@ function renderFindPhoneTab(): string {
             </select>
           </div>
           <div class="field">
-            <label>Adjustable Sensitivity: <strong id="dsp-sensitivity-val">${d.sensitivityPercent}%</strong></label>
+            <label>Clap Sensitivity (higher hears softer claps): <strong id="dsp-sensitivity-val">${d.sensitivityPercent}%</strong></label>
             <div class="range-row">
               <input id="dsp-sensitivity-range" type="range" min="20" max="100" step="2" value="${d.sensitivityPercent}" />
             </div>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <div><strong>Background Noise Rejection</strong><div class="muted">Adaptive spectral floor &amp; TV/speech guard</div></div>
-            <button class="toggle-pill ${d.noiseRejectionEnabled ? 'on' : 'off'}" id="btn-noise-reject"><span>${d.noiseRejectionEnabled ? 'Active' : 'Off'}</span><span class="knob"></span></button>
+            <div><strong>Ignore TV &amp; Talking</strong><div class="muted">Helps avoid false alarms in noisy rooms</div></div>
+            <button class="toggle-pill ${d.noiseRejectionEnabled ? 'on' : 'off'}" id="btn-noise-reject"><span>${d.noiseRejectionEnabled ? 'On' : 'Off'}</span><span class="knob"></span></button>
           </div>
           <div class="row">
-            <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}">${d.findModeActive ? 'Stop Tracker Mode' : 'Start Tracker Mode'}</button>
-            <button id="btn-dsp-calibrate" class="btn btn-secondary">3s Room Calibration</button>
-            <button class="btn btn-secondary btn-dsp-sim" data-sim="custom">Test Custom Pattern</button>
+            <button id="btn-dsp-toggle" class="btn ${d.findModeActive ? 'btn-danger' : ''}">${d.findModeActive ? 'Stop Listening' : 'Start Listening for Claps'}</button>
+            <button id="btn-dsp-calibrate" class="btn btn-secondary">Check Room Noise</button>
+            <button class="btn btn-secondary btn-dsp-sim" data-sim="custom">Test Alarm Sound</button>
           </div>
         </div>
       </div>
@@ -1579,10 +1633,10 @@ function renderDevicesAndPairingTab(): string {
         <div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;margin-bottom:8px;">
           ${renderQrSvg(qrUri, 176)}
         </div>
-        <div class="muted">Scan QR code or enter this 6-digit pairing code</div>
+        <div class="muted">Scan QR code or type these 6 numbers on your other phone</div>
         <div class="code">${escapeHtml(state.generatedCode.pairing_code)}</div>
         <div class="mono muted">Phone: ${escapeHtml(deviceLabelById(state.generatedCode.target_device_id))}</div>
-        <div class="muted" style="margin-bottom:10px;">Status: Pending Scan • Expires: ${escapeHtml(fmtTime(state.generatedCode.expires_at))}</div>
+        <div class="muted" style="margin-bottom:10px;">Waiting for scan • Expires: ${escapeHtml(fmtTime(state.generatedCode.expires_at))}</div>
         <button type="button" id="btn-copy-pair-link" class="btn btn-secondary" data-uri="${escapeHtml(qrUri)}">Copy Pairing Link</button>
       </div>
     `
@@ -1597,7 +1651,7 @@ function renderDevicesAndPairingTab(): string {
               <div class="row" style="justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);margin-bottom:8px;">
                 <div>
                   <strong>${escapeHtml(r.deviceName)}</strong> <span class="muted">• ${escapeHtml(r.deviceModel)}</span>
-                  <div class="muted" style="font-size:12px;">6-Digit Code: <span class="mono">${escapeHtml(r.code)}</span> • Status: <strong style="color:var(--amber);">Pending Approval</strong></div>
+                  <div class="muted" style="font-size:12px;">6-Digit Code: <span class="mono">${escapeHtml(r.code)}</span> • Status: <strong style="color:var(--amber);">Waiting for Your Approval</strong></div>
                 </div>
                 <div class="row">
                   <button class="btn btn-approve-req" data-req-id="${escapeHtml(r.id)}" style="padding:6px 12px;font-size:12px;">Approve</button>
@@ -1610,19 +1664,19 @@ function renderDevicesAndPairingTab(): string {
 
   const linksRows =
     state.links.length === 0
-      ? `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No paired devices yet.</td></tr>`
+      ? `<tr><td colspan="4" class="muted" style="text-align:center;padding:18px;">No paired phones yet — sign in on your 2nd phone and tap Pair Now.</td></tr>`
       : state.links
           .map(
             (l) => `
               <tr>
                 <td>${escapeHtml(deviceLabelById(l.device_id))}</td>
                 <td>${escapeHtml(deviceLabelById(l.linked_device_id))}</td>
-                <td><span class="status-pill ${l.status}">${l.status === 'active' ? 'Paired' : 'Revoked'}</span></td>
+                <td><span class="status-pill ${l.status}">${l.status === 'active' ? 'Connected' : 'Removed'}</span></td>
                 <td>
                   ${
                     l.status === 'active'
-                      ? `<button class="btn btn-danger btn-revoke-link" data-link-id="${escapeHtml(l.id)}" style="padding:5px 10px;font-size:12px;">Revoke Now</button>`
-                      : `<span class="muted">Revoked</span>`
+                      ? `<button class="btn btn-danger btn-revoke-link" data-link-id="${escapeHtml(l.id)}" style="padding:5px 10px;font-size:12px;">Disconnect</button>`
+                      : `<span class="muted">Removed</span>`
                   }
                 </td>
               </tr>
@@ -1631,19 +1685,37 @@ function renderDevicesAndPairingTab(): string {
           .join('');
 
   return `
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow">EASIEST WAY TO CONNECT ANOTHER PHONE (10 SECONDS)</div>
+      <div class="card-title-row">
+        <h3 class="card-title">How to Connect Infinix, Tecno, Samsung, or iPhone</h3>
+        <button type="button" class="btn btn-copy-app-url">Copy App Link for 2nd Phone</button>
+      </div>
+      <div class="stat-mini-grid">
+        <div class="stat-mini">
+          <div class="label">Option 1 • Fastest (Recommended)</div>
+          <div class="val" style="font-size:13px;font-weight:500;">1. Tap <strong>Copy App Link</strong> and open it in Chrome on your 2nd phone.<br/>2. Sign in with the <strong>same email &amp; password</strong>.<br/>3. Tap <strong>Pair Now</strong> next to your phone below. Done!</div>
+        </div>
+        <div class="stat-mini">
+          <div class="label">Option 2 • QR Code or 6-Digit Code</div>
+          <div class="val" style="font-size:13px;font-weight:500;">1. Tap <strong>Generate 6-Digit Code &amp; QR</strong> below.<br/>2. On the 2nd phone, scan the QR or type the 6 numbers.<br/>3. Approve the link — now both phones can locate &amp; ring each other!</div>
+        </div>
+      </div>
+    </div>
+
     ${renderDeviceInventoryCard(true)}
     ${renderGuidedPairingWizard()}
 
-    <div class="panel-card glow-cyan">
-      <div class="card-eyebrow">1. SMART DEVICE PAIRING</div>
+    <div class="panel-card">
+      <div class="card-eyebrow">PAIR BY QR CODE OR 6-DIGIT CODE</div>
       <h3 class="card-title" style="margin-bottom:6px;">Pair your device effortlessly</h3>
       <p class="muted" style="margin:0 0 12px;">
-        Connect Infinix, Tecno, Samsung, Pixel, or iPhone by scanning a QR code, entering a 6-digit pairing code, and approving the connection request explicitly.
+        Works on Infinix, Tecno, Samsung, Xiaomi, Pixel, and iPhone. Every link requires your approval so nobody else can track your phone.
       </p>
       <div class="row">
         <span class="status-pill online">1. Scan QR Code</span>
-        <span class="status-pill online">2. Enter 6-Digit Code</span>
-        <span class="status-pill online">3. Approve Request</span>
+        <span class="status-pill online">2. Or Type 6 Numbers</span>
+        <span class="status-pill online">3. Approve &amp; Track</span>
       </div>
     </div>
 
@@ -2777,7 +2849,7 @@ function attachHandlers() {
     if (state.lostModeDraft.deviceId) void triggerRemoteRing(state.lostModeDraft.deviceId);
   });
 
-  document.getElementById('btn-share-gps')?.addEventListener('click', async () => {
+  const handleShareRealGps = async () => {
     if (!state.session.companionDeviceId) return;
     state.busy = true;
     render();
@@ -2789,19 +2861,23 @@ function attachHandlers() {
         heartbeat: true,
       });
       state.trustedLocationConsent = true;
-      setBanner('ok', `Real GPS location saved to Cloud Firestore: ${loc.label}`);
+      setBanner('ok', `Real GPS location pinned on Google Maps: ${loc.label}`);
       await refreshAll();
     } catch (err) {
       state.busy = false;
-      setBanner('error', err instanceof Error ? err.message : 'Unable to get GPS location');
+      setBanner('error', err instanceof Error ? err.message : 'Unable to get GPS location. Please allow Location permission in Chrome.');
       render();
     }
+  };
+  document.getElementById('btn-share-gps')?.addEventListener('click', () => void handleShareRealGps());
+  document.querySelectorAll<HTMLButtonElement>('.btn-share-gps').forEach((btn) => {
+    btn.addEventListener('click', () => void handleShareRealGps());
   });
 
-  document.getElementById('btn-toggle-gps-watch')?.addEventListener('click', () => {
+  const handleToggleGpsWatch = () => {
     if (liveGpsWatcher.active) {
       liveGpsWatcher.stop();
-      setBanner('ok', 'Live GPS Watch stopped.');
+      setBanner('ok', 'Live Auto-Track stopped.');
       render();
       return;
     }
@@ -2822,8 +2898,47 @@ function attachHandlers() {
         render();
       },
     });
-    setBanner('ok', 'Live GPS Watch active — streaming real location updates to Google Maps & Cloud Firestore.');
+    setBanner('ok', 'Live Auto-Track is ON — your real GPS location is updating live on Google Maps.');
     render();
+  };
+  document.getElementById('btn-toggle-gps-watch')?.addEventListener('click', handleToggleGpsWatch);
+  document.querySelectorAll<HTMLButtonElement>('.btn-toggle-gps-watch').forEach((btn) => {
+    btn.addEventListener('click', handleToggleGpsWatch);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-copy-app-url').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const appUrl = window.location.origin;
+      try {
+        if (navigator.share) {
+          await navigator.share({
+            title: 'Universal Phone Tracker',
+            text: 'Open this link on your other phone and sign in with the same email & password to connect it:',
+            url: appUrl,
+          });
+          setBanner('ok', 'App link shared! Open it on your 2nd phone and sign in with the same account.');
+          render();
+          return;
+        }
+      } catch {
+        // Fallback to clipboard copy
+      }
+      await navigator.clipboard?.writeText(appUrl).catch(() => undefined);
+      setBanner('ok', `Copied ${appUrl} — send it to your 2nd phone, open in Chrome, and sign in with the same email & password.`);
+      render();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-share-loc-wa').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.devId;
+      const dev = state.devices.find((d) => d.id === id);
+      const coords = dev?.location_sharing_enabled ? parseLatLng(dev.last_known_location) : null;
+      if (!dev || !coords) return;
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`;
+      const msg = `Universal Phone Tracker — Real Location of ${dev.device_name}: ${mapsUrl}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    });
   });
 
   document.getElementById('btn-enable-notif-wake')?.addEventListener('click', async () => {
