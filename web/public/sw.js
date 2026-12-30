@@ -1,8 +1,8 @@
-const CACHE_NAME = 'upt-pwa-v7-0';
+const CACHE_NAME = 'upt-pwa-v7-0-1';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css?v=7.0',
+  '/styles.css?v=7.0.1',
   '/app.js?v=7.0',
   '/api.js',
   '/qr.js',
@@ -37,6 +37,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Never intercept cross-origin requests (e.g. Google Maps JS API, fonts, tiles)
+  if (url.origin !== self.location.origin) return;
   // Always hit live network for API, maps config, and health endpoints
   if (url.pathname.startsWith('/v1/') || url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
@@ -50,7 +52,12 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html'))),
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
+          return req.mode === 'navigate' ? caches.match('/index.html') : Response.error();
+        }),
+      ),
   );
 });
 

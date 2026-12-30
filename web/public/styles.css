@@ -1930,15 +1930,24 @@ pre.json-preview {
 }
 
 @media (max-width: 780px) {
+  html, body, .app-shell, .dashboard-layout, .main-area {
+    max-width: 100%;
+    overflow-x: clip;
+  }
   .dashboard-layout { flex-direction: column; }
   .sidebar { display: none; }
-  .main-area { padding: 14px 14px 92px; }
+  .main-area { padding: 14px 12px 92px; min-width: 0; }
+  .card, .card-glow, .greeting-hero, .live-google-map { min-width: 0; max-width: 100%; }
+  .header-bar { flex-wrap: wrap; gap: 10px; }
+  .header-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .search-wrap { flex: 1 1 160px; min-width: 0; }
+  .search-input { width: 100%; min-width: 0; }
   .dual-charts { grid-template-columns: 1fr; }
   .device-grid-3 { grid-template-columns: 1fr; }
   .detail-grid { grid-template-columns: 1fr; }
-  .search-dropdown { left: 0; right: auto; min-width: 260px; max-width: 92vw; }
+  .search-dropdown { left: 0; right: auto; min-width: 240px; max-width: calc(100vw - 24px); }
   .easy-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .easy-tile { padding: 13px 12px; }
+  .easy-tile { padding: 13px 12px; min-width: 0; }
   .mobile-bottom-nav {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
