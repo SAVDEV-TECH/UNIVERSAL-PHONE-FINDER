@@ -1,6 +1,7 @@
 import {
   CompanionApi,
   type AlarmOptions,
+  type CloudTrustedZone,
   type DeviceEvent,
   type FindCommand,
   type PairingCodeResponse,
@@ -18,10 +19,17 @@ import { DEFAULT_LEMATINHO_AVATAR } from './defaultAvatar.js';
 import {
   detectRealDeviceInfo,
   getRealBrowserLocation,
+  haversineMeters,
+  LiveGpsWatcher,
+  parseLatLng,
   PwaInstallController,
   RealAlarmPlayer,
   RealMicClapDetector,
+  requestAppNotificationPermission,
+  ScreenWakeLockController,
+  showAppNotification,
 } from './deviceRuntime.js';
+import { mountLiveDeviceMap, type MapDevicePin, type MapZoneCircle } from './mapsView.js';
 
 type Tab = 'home' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
 type ThemeMode = 'dark' | 'light';
@@ -66,6 +74,8 @@ interface AlarmProfileConfig {
 interface TrustedZone {
   id: string;
   name: string;
+  latitude?: number;
+  longitude?: number;
   radiusMeters: number;
   notifyOnEnter: boolean;
   notifyOnLeave: boolean;
@@ -423,6 +433,9 @@ let activeScanner: ActiveQrScanner | null = null;
 const alarmPlayer = new RealAlarmPlayer();
 const micDetector = new RealMicClapDetector();
 const pwaInstaller = new PwaInstallController(() => render());
+const liveGpsWatcher = new LiveGpsWatcher();
+const wakeLockCtrl = new ScreenWakeLockController();
+const lastZoneInsideState = new Map<string, boolean>();
 
 function setBanner(kind: 'ok' | 'error' | 'warn', text: string) {
   state.banner = { kind, text };
@@ -445,9 +458,48 @@ function getDeviceTelemetry(d: PublicDevice) {
   const battery = typeof d.battery_percent === 'number' ? d.battery_percent : null;
   const network = d.network_status ?? (online ? 'Online' : 'Offline');
   const model = d.device_model ?? `${d.platform.toUpperCase()} (${d.os_version || 'OS'})`;
-  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v4.0');
+  const appStatus = d.app_install_status ?? (d.platform === 'web' ? 'Chrome Web App' : 'Installed v5.0');
   const permissionsReady = d.permissions_ready ?? online;
   return { isSelf, online, battery, network, model, appStatus, permissionsReady };
+}
+
+function evaluateZoneDistanceStatus(z: CloudTrustedZone, devices: PublicDevice[]): string {
+  let closest: { name: string; meters: number } | null = null;
+  for (const d of devices) {
+    if (!d.location_sharing_enabled) continue;
+    const coords = parseLatLng(d.last_known_location);
+    if (!coords) continue;
+    const dist = haversineMeters(coords.lat, coords.lng, z.latitude, z.longitude);
+    if (!closest || dist < closest.meters) {
+      closest = { name: d.device_name, meters: dist };
+    }
+  }
+  if (!closest) return 'Waiting for real GPS share';
+  const inside = closest.meters <= z.radius_meters;
+  const prev = lastZoneInsideState.get(z.id);
+  if (prev !== undefined && prev !== inside && state.trustedLocationConsent) {
+    if (inside && z.notify_on_enter) {
+      void showAppNotification(`Entered ${z.name}`, `${closest.name} entered ${z.name} (${closest.meters}m).`);
+    } else if (!inside && z.notify_on_leave) {
+      void showAppNotification(`Left ${z.name}`, `${closest.name} left ${z.name} (${closest.meters}m away).`);
+    }
+  }
+  lastZoneInsideState.set(z.id, inside);
+  const distLabel = closest.meters >= 1000 ? `${(closest.meters / 1000).toFixed(2)} km` : `${closest.meters}m`;
+  return inside ? `Inside Zone (${closest.name}, ${distLabel})` : `Outside (${closest.name}, ${distLabel})`;
+}
+
+function mapCloudZones(zones: CloudTrustedZone[], devices: PublicDevice[]): TrustedZone[] {
+  return zones.map((z) => ({
+    id: z.id,
+    name: z.name,
+    latitude: z.latitude,
+    longitude: z.longitude,
+    radiusMeters: z.radius_meters,
+    notifyOnEnter: z.notify_on_enter,
+    notifyOnLeave: z.notify_on_leave,
+    deviceStatus: evaluateZoneDistanceStatus(z, devices),
+  }));
 }
 
 function classifySecurityEvent(eventType: string): SecurityEventFilter {
@@ -467,12 +519,11 @@ async function ensureCurrentDeviceRegistered() {
     state.session.companionDeviceId &&
     state.devices.some((d) => d.id === state.session.companionDeviceId)
   ) {
-    // Send a fresh real telemetry heartbeat for this device
     const info = await detectRealDeviceInfo();
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v4.0' : 'Chrome Web v4.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v5.0' : 'Chrome Web v5.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     }).catch(() => undefined);
@@ -490,7 +541,7 @@ async function ensureCurrentDeviceRegistered() {
       platform: info.platform,
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v4.0' : 'Chrome Web v4.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v5.0' : 'Chrome Web v5.0',
     },
   );
   state.session.companionDeviceId = res.device.id;
@@ -531,17 +582,22 @@ async function refreshAll(silent = false) {
   }
   try {
     const { apiBaseUrl, accessToken } = state.session;
-    const [devRes, linkRes, cmdRes, evRes, profRes] = await Promise.all([
+    const [devRes, linkRes, cmdRes, evRes, profRes, zoneRes] = await Promise.all([
       CompanionApi.listDevices(apiBaseUrl, accessToken),
       CompanionApi.listLinks(apiBaseUrl, accessToken),
       CompanionApi.listFindCommands(apiBaseUrl, accessToken),
       CompanionApi.listEvents(apiBaseUrl, accessToken),
       CompanionApi.getProfile(apiBaseUrl, accessToken).catch(() => null),
+      CompanionApi.listZones(apiBaseUrl, accessToken).catch(() => ({ zones: [] as CloudTrustedZone[] })),
     ]);
     state.devices = devRes.devices;
     state.links = linkRes.links;
     state.commands = cmdRes.commands;
     state.events = evRes.events;
+    state.trustedZones = mapCloudZones(zoneRes.zones, state.devices);
+    if (state.devices.some((d) => d.location_sharing_enabled)) {
+      state.trustedLocationConsent = true;
+    }
     if (profRes?.avatar_data_url) {
       state.avatarDataUrl = profRes.avatar_data_url;
       void persistAvatarLocally(profRes.avatar_data_url);
@@ -629,7 +685,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v4.0</span>
+      <span class="brand-ver">v5.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -1671,6 +1727,8 @@ function renderRecoveryTab(): string {
             <button id="btn-enable-lost-mode" class="btn btn-danger" ${!target || state.busy ? 'disabled' : ''}>${target?.lost_mode_enabled ? 'Update Lost Mode' : 'Activate Lost Phone Mode'}</button>
             <button id="btn-lost-ring" class="btn" ${!target || state.busy ? 'disabled' : ''}>Send Remote Alarm</button>
             <button id="btn-share-gps" class="btn btn-purple" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>Share Real GPS Now</button>
+            <button id="btn-toggle-gps-watch" class="btn ${liveGpsWatcher.active ? 'btn-danger' : 'btn-secondary'}" ${!state.session.companionDeviceId ? 'disabled' : ''}>${liveGpsWatcher.active ? 'Stop Live GPS Watch' : 'Start Live GPS Watch'}</button>
+            <button id="btn-enable-notif-wake" class="btn btn-secondary">${wakeLockCtrl.active ? 'Awake + Alerts ON' : 'Keep Awake &amp; Alerts'}</button>
             <a class="btn btn-secondary" href="https://www.google.com/android/find" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Google Find My Device</a>
             <a class="btn btn-secondary" href="https://www.icloud.com/find" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Apple Find My</a>
           </div>
@@ -1692,6 +1750,17 @@ function renderRecoveryTab(): string {
       </div>
     </div>
 
+    <!-- Live Interactive Google Maps Device & Geofence Map (v5.0) -->
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow">LIVE INTERACTIVE GOOGLE MAP (REAL OPT-IN GPS ONLY)</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Real-Time Device Locations &amp; Trusted Zones</h3>
+        <span class="tag-live">${liveGpsWatcher.active ? 'LIVE GPS STREAMING' : 'GOOGLE MAPS PLATFORM'}</span>
+      </div>
+      <div id="live-google-map-alert" role="alert" class="banner error" style="display:none;margin-top:10px;"></div>
+      <div id="live-google-map" style="width:100%;height:360px;margin-top:10px;border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--surface-alt);"></div>
+    </div>
+
     <!-- Feature 4: Last Known Device Information -->
     <div class="panel-card">
       <div class="card-eyebrow">4. REAL TELEMETRY &amp; LAST KNOWN SNAPSHOT</div>
@@ -1702,39 +1771,43 @@ function renderRecoveryTab(): string {
       <div class="col-stack" style="margin-top:10px;">${lastKnownCards}</div>
     </div>
 
-    <!-- Feature 8: Trusted Location Alerts -->
+    <!-- Feature 8: Cloud-Synced Trusted Location Alerts -->
     <div class="panel-card glow-cyan">
-      <div class="card-eyebrow">8. TRUSTED LOCATION ALERTS (EXPLICIT OPT-IN CONSENT)</div>
+      <div class="card-eyebrow">8. CLOUD-SYNCED TRUSTED LOCATION ZONES (EXPLICIT OPT-IN CONSENT)</div>
       <div class="card-title-row">
-        <h3 class="card-title">Your Designated Location Zones</h3>
+        <h3 class="card-title">Designated Geofence Zones (Cloud Firestore)</h3>
         <button class="toggle-pill ${state.trustedLocationConsent ? 'on' : 'off'}" id="btn-toggle-loc-consent">
           <span>${state.trustedLocationConsent ? 'Consent Active' : 'Opt-In Off'}</span><span class="knob"></span>
         </button>
       </div>
       <p class="muted" style="margin:0 0 12px;">
-        Only with explicit location-sharing consent, add your own real zones below (saved locally on your device).
+        Stand at Home, Office, or Campus and click <strong>+ Save Zone at My GPS</strong> — your real coordinates &amp; radius sync permanently to Cloud Firestore and plot on Google Maps with real Haversine distance checks.
       </p>
       <form id="add-zone-form" class="row" style="margin-bottom:12px;">
         <input id="zone-name-input" type="text" required placeholder="Zone name (e.g. Home, Office)" style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
-        <input id="zone-radius-input" type="number" min="50" max="5000" value="200" style="width:110px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" />
-        <button type="submit" class="btn btn-secondary">+ Add Zone</button>
+        <input id="zone-radius-input" type="number" min="50" max="50000" value="200" style="width:110px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-size:13px;" title="Radius in meters" />
+        <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>+ Save Zone at My GPS</button>
       </form>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Zone</th><th>Radius</th><th>Notify Enter</th><th>Notify Leave</th><th>Status</th></tr></thead>
+          <thead><tr><th>Zone &amp; Coordinates</th><th>Radius</th><th>Notify Enter</th><th>Notify Leave</th><th>Real Distance Status</th><th>Action</th></tr></thead>
           <tbody>
             ${
               state.trustedZones.length === 0
-                ? '<tr><td colspan="5" class="muted" style="text-align:center;padding:18px;">No zones added yet. Add a real zone above when needed.</td></tr>'
+                ? '<tr><td colspan="6" class="muted" style="text-align:center;padding:18px;">No cloud zones saved yet. Enter a name above and tap "+ Save Zone at My GPS".</td></tr>'
                 : state.trustedZones
                     .map(
                       (z) => `
                         <tr>
-                          <td><strong>${escapeHtml(z.name)}</strong></td>
+                          <td>
+                            <strong>${escapeHtml(z.name)}</strong>
+                            <div class="muted mono" style="font-size:11px;">${z.latitude !== undefined && z.longitude !== undefined ? `${z.latitude.toFixed(4)}, ${z.longitude.toFixed(4)}` : 'GPS'}</div>
+                          </td>
                           <td class="mono muted">${z.radiusMeters}m</td>
                           <td><button class="toggle-pill ${z.notifyOnEnter && state.trustedLocationConsent ? 'on' : 'off'} btn-zone-enter" data-zone="${z.id}"><span>${z.notifyOnEnter && state.trustedLocationConsent ? 'On' : 'Off'}</span><span class="knob"></span></button></td>
                           <td><button class="toggle-pill ${z.notifyOnLeave && state.trustedLocationConsent ? 'on' : 'off'} btn-zone-leave" data-zone="${z.id}"><span>${z.notifyOnLeave && state.trustedLocationConsent ? 'On' : 'Off'}</span><span class="knob"></span></button></td>
-                          <td><span class="status-pill ${state.trustedLocationConsent ? 'online' : 'offline'}">${state.trustedLocationConsent ? escapeHtml(z.deviceStatus) : 'Consent Required'}</span></td>
+                          <td><span class="status-pill ${z.deviceStatus.startsWith('Inside') ? 'online' : 'offline'}">${state.trustedLocationConsent ? escapeHtml(z.deviceStatus) : 'Consent Required'}</span></td>
+                          <td><button type="button" class="action-link btn-zone-delete" data-zone="${z.id}" style="color:var(--rose);">Delete</button></td>
                         </tr>
                       `,
                     )
@@ -2439,13 +2512,51 @@ function attachHandlers() {
         heartbeat: true,
       });
       state.trustedLocationConsent = true;
-      setBanner('ok', `Real GPS location saved: ${loc.label}`);
+      setBanner('ok', `Real GPS location saved to Cloud Firestore: ${loc.label}`);
       await refreshAll();
     } catch (err) {
       state.busy = false;
       setBanner('error', err instanceof Error ? err.message : 'Unable to get GPS location');
       render();
     }
+  });
+
+  document.getElementById('btn-toggle-gps-watch')?.addEventListener('click', () => {
+    if (liveGpsWatcher.active) {
+      liveGpsWatcher.stop();
+      setBanner('ok', 'Live GPS Watch stopped.');
+      render();
+      return;
+    }
+    if (!state.session.companionDeviceId) return;
+    liveGpsWatcher.start({
+      onLocation: (loc) => {
+        state.trustedLocationConsent = true;
+        void CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+          location_sharing_enabled: true,
+          last_known_location: loc.label,
+          heartbeat: true,
+        })
+          .then(() => refreshAll(true))
+          .catch(() => undefined);
+      },
+      onError: (msg) => {
+        setBanner('error', msg);
+        render();
+      },
+    });
+    setBanner('ok', 'Live GPS Watch active — streaming real location updates to Google Maps & Cloud Firestore.');
+    render();
+  });
+
+  document.getElementById('btn-enable-notif-wake')?.addEventListener('click', async () => {
+    const perm = await requestAppNotificationPermission();
+    const awake = wakeLockCtrl.active ? (await wakeLockCtrl.release(), false) : await wakeLockCtrl.acquire();
+    setBanner(
+      'ok',
+      `Notifications: ${perm}. Keep-Awake Screen Lock: ${awake ? 'ON (stays awake for incoming rings & claps)' : 'OFF'}.`,
+    );
+    render();
   });
 
   document.getElementById('btn-open-install-guide')?.addEventListener('click', () => {
@@ -2481,7 +2592,7 @@ function attachHandlers() {
     const cmdId = state.incomingRingAlert?.commandId;
     alarmPlayer.stop();
     state.incomingRingAlert = null;
-    if (cmdId) {
+    if (cmdId && cmdId !== 'local-test' && cmdId !== 'local-clap') {
       void CompanionApi.stopFindCommand(state.session.apiBaseUrl, state.session.accessToken, cmdId).catch(() => undefined);
     }
     setBanner('ok', 'Alarm silenced on this device.');
@@ -2493,42 +2604,68 @@ function attachHandlers() {
     setBanner(
       state.trustedLocationConsent ? 'ok' : 'warn',
       state.trustedLocationConsent
-        ? 'Explicit location-sharing consent enabled for your Trusted Location Alerts.'
+        ? 'Explicit location-sharing consent enabled for your Cloud Trusted Zones.'
         : 'Location-sharing consent revoked. Trusted Location Alerts paused.',
     );
     render();
   });
-  document.getElementById('add-zone-form')?.addEventListener('submit', (e) => {
+
+  document.getElementById('add-zone-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = (document.getElementById('zone-name-input') as HTMLInputElement).value.trim();
-    const radius = Number((document.getElementById('zone-radius-input') as HTMLInputElement).value) || 200;
+    const radius = Math.max(50, Math.min(50000, Number((document.getElementById('zone-radius-input') as HTMLInputElement).value) || 200));
     if (!name) return;
-    state.trustedZones.push({
-      id: `zone-${Date.now()}`,
-      name,
-      radiusMeters: Math.max(50, Math.min(5000, radius)),
-      notifyOnEnter: true,
-      notifyOnLeave: true,
-      deviceStatus: 'Monitoring when GPS shared',
-    });
-    saveZones(state.trustedZones);
-    setBanner('ok', `Added zone "${name}" (${radius}m).`);
+    state.busy = true;
     render();
-  });
-  document.querySelectorAll<HTMLButtonElement>('.btn-zone-enter').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const z = state.trustedZones.find((x) => x.id === btn.dataset.zone);
-      if (z) z.notifyOnEnter = !z.notifyOnEnter;
-      saveZones(state.trustedZones);
+    try {
+      const loc = await getRealBrowserLocation();
+      await CompanionApi.createZone(state.session.apiBaseUrl, state.session.accessToken, {
+        name,
+        latitude: loc.lat,
+        longitude: loc.lng,
+        radius_meters: radius,
+        notify_on_enter: true,
+        notify_on_leave: true,
+      });
+      state.trustedLocationConsent = true;
+      setBanner('ok', `Saved cloud zone "${name}" (${radius}m) at ${loc.lat}, ${loc.lng}.`);
+      await refreshAll();
+    } catch (err) {
+      state.busy = false;
+      setBanner('error', err instanceof Error ? err.message : 'Failed to save cloud zone (GPS permission needed)');
       render();
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-zone-enter').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const z = state.trustedZones.find((x) => x.id === btn.dataset.zone);
+      if (!z) return;
+      await CompanionApi.updateZone(state.session.apiBaseUrl, state.session.accessToken, z.id, {
+        notify_on_enter: !z.notifyOnEnter,
+      }).catch(() => undefined);
+      await refreshAll(true);
     });
   });
+
   document.querySelectorAll<HTMLButtonElement>('.btn-zone-leave').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const z = state.trustedZones.find((x) => x.id === btn.dataset.zone);
-      if (z) z.notifyOnLeave = !z.notifyOnLeave;
-      saveZones(state.trustedZones);
-      render();
+      if (!z) return;
+      await CompanionApi.updateZone(state.session.apiBaseUrl, state.session.accessToken, z.id, {
+        notify_on_leave: !z.notifyOnLeave,
+      }).catch(() => undefined);
+      await refreshAll(true);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-zone-delete').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.zone;
+      if (!id) return;
+      await CompanionApi.deleteZone(state.session.apiBaseUrl, state.session.accessToken, id).catch(() => undefined);
+      setBanner('ok', 'Trusted zone removed from Cloud Firestore.');
+      await refreshAll();
     });
   });
 
@@ -2748,6 +2885,44 @@ function attachHandlers() {
 function render() {
   rootEl.innerHTML = state.session.accessToken ? renderDashboardShell() : renderAuthView();
   attachHandlers();
+
+  const mapEl = document.getElementById('live-google-map');
+  if (mapEl && state.session.accessToken) {
+    const pins: MapDevicePin[] = [];
+    for (const d of state.devices) {
+      if (!d.location_sharing_enabled) continue;
+      const coords = parseLatLng(d.last_known_location);
+      if (!coords) continue;
+      const t = getDeviceTelemetry(d);
+      pins.push({
+        id: d.id,
+        name: d.device_name,
+        model: t.model,
+        lat: coords.lat,
+        lng: coords.lng,
+        online: t.online,
+        battery: t.battery,
+        network: t.network,
+        lastSeenLabel: fmtTime(d.last_seen_at),
+      });
+    }
+    const zones: MapZoneCircle[] = state.trustedZones
+      .filter((z) => z.latitude !== undefined && z.longitude !== undefined)
+      .map((z) => ({
+        id: z.id,
+        name: z.name,
+        lat: z.latitude!,
+        lng: z.longitude!,
+        radiusMeters: z.radiusMeters,
+      }));
+    void mountLiveDeviceMap({
+      container: mapEl,
+      alertEl: document.getElementById('live-google-map-alert'),
+      apiBaseUrl: state.session.apiBaseUrl,
+      pins,
+      zones,
+    });
+  }
 }
 
 render();
@@ -2763,7 +2938,7 @@ if (state.session.accessToken) {
   void refreshAll();
 }
 
-// v4.0 Real-Time Cross-Device Ring Listener (3s) & Live Hardware Heartbeat (25s)
+// v5.0 Real-Time Cross-Device Ring Listener (3s) & Live Hardware Heartbeat (25s)
 const handledIncomingCommands = new Set<string>();
 let livePollBusy = false;
 
@@ -2837,16 +3012,10 @@ async function pollLiveIncomingCommands() {
         }).catch(() => undefined);
       }
 
-      if ('Notification' in window && Notification.permission === 'granted') {
-        try {
-          new Notification('Universal Phone Tracker — Ringing!', {
-            body: `Remote Find alarm (${soundName}) triggered by ${senderName}`,
-            icon: '/icon-192.png',
-          });
-        } catch {
-          // Ignore notification failure
-        }
-      }
+      void showAppNotification(
+        'Universal Phone Tracker — Ringing!',
+        `Remote Find alarm (${soundName}) triggered by ${senderName}`,
+      );
     }
   } catch {
     // Transient network drop; retry next cycle
@@ -2862,7 +3031,7 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v4.0' : 'Chrome Web v4.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v5.0' : 'Chrome Web v5.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });

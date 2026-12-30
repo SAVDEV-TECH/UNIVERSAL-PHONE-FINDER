@@ -17,6 +17,7 @@ import { createDevicesRouter } from './routes/devices.js';
 import { createDeviceLinksRouter } from './routes/deviceLinks.js';
 import { createFindCommandsRouter } from './routes/findCommands.js';
 import { createPrivacyRouter } from './routes/privacy.js';
+import { createZonesRouter } from './routes/zones.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,9 +62,21 @@ export function createApp(options: CreateAppOptions) {
     res.status(200).json({
       status: 'ok',
       service: 'universal-phone-tracker-api',
-      version: '4.0.0',
+      version: '5.0.0',
       storage: storageMode,
       privacy_mode: 'no-ambient-audio-storage',
+    });
+  });
+
+  // Google Maps JS API Loader static vendor + client key config (never exposes server key)
+  const loaderDistDir = path.resolve(__dirname, '..', 'node_modules', '@googlemaps', 'js-api-loader', 'dist');
+  if (fs.existsSync(loaderDistDir)) {
+    app.use('/vendor/js-api-loader', express.static(loaderDistDir));
+  }
+  app.get('/api/maps-config', (_req, res) => {
+    res.status(200).json({
+      apiKey: process.env.GOOGLE_MAPS_CLIENT_KEY || '',
+      mapId: process.env.GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
     });
   });
 
@@ -73,6 +86,7 @@ export function createApp(options: CreateAppOptions) {
   app.use('/v1/devices', requireAuth, createDevicesRouter(config, repo, now));
   app.use('/v1/device-links', requireAuth, createDeviceLinksRouter(config, repo, now));
   app.use('/v1/find-commands', requireAuth, createFindCommandsRouter(config, repo, pushProvider, limiter, now));
+  app.use('/v1/zones', requireAuth, createZonesRouter(repo, now));
   app.use('/v1', requireAuth, createPrivacyRouter(repo, now));
 
   // Serve bundled Web Companion Dashboard when public/index.html is packaged alongside dist/
@@ -80,7 +94,7 @@ export function createApp(options: CreateAppOptions) {
   if (fs.existsSync(path.join(publicDir, 'index.html'))) {
     app.use(express.static(publicDir, { extensions: ['html'] }));
     app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/v1/') || req.path === '/health') return next();
+      if (req.path.startsWith('/v1/') || req.path.startsWith('/api/') || req.path === '/health') return next();
       res.sendFile(path.join(publicDir, 'index.html'));
     });
   }

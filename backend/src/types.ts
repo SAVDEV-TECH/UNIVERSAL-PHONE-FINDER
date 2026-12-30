@@ -141,6 +141,18 @@ export interface DeviceEvent {
   metadata_minimal: Record<string, string | number | boolean | null>;
 }
 
+export interface TrustedZoneRecord {
+  id: string;
+  user_id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+  notify_on_enter: boolean;
+  notify_on_leave: boolean;
+  created_at: string;
+}
+
 export function toPublicDevice(d: Device): PublicDevice {
   return {
     id: d.id,
@@ -151,8 +163,8 @@ export function toPublicDevice(d: Device): PublicDevice {
     os_version: d.os_version,
     has_push_token: Boolean(d.push_token_ref),
     battery_percent: d.battery_percent ?? null,
-    network_status: d.network_status ?? (d.push_token_ref ? 'Wi-Fi' : 'Offline'),
-    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Web Companion' : 'Installed v2.0'),
+    network_status: d.network_status ?? (d.push_token_ref ? 'Online' : 'Offline'),
+    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Chrome App v5.0' : 'Installed v5.0'),
     permissions_ready: d.permissions_ready ?? Boolean(d.push_token_ref),
     location_sharing_enabled: d.location_sharing_enabled ?? false,
     last_known_location: d.location_sharing_enabled ? (d.last_known_location ?? null) : null,

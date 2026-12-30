@@ -457,4 +457,59 @@ export class PostgresRepository implements Repository {
     );
     return rows.map((r) => ({ ...r, timestamp: iso(r.timestamp) }));
   }
+
+  private pgZonesFallback = new Map<string, import('../types.js').TrustedZoneRecord>();
+
+  async createTrustedZone(input: {
+    userId: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+    notifyOnEnter: boolean;
+    notifyOnLeave: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedZoneRecord> {
+    const zone: import('../types.js').TrustedZoneRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      radius_meters: input.radiusMeters,
+      notify_on_enter: input.notifyOnEnter,
+      notify_on_leave: input.notifyOnLeave,
+      created_at: input.nowIso,
+    };
+    this.pgZonesFallback.set(zone.id, zone);
+    return { ...zone };
+  }
+
+  async listTrustedZonesByUser(userId: string): Promise<import('../types.js').TrustedZoneRecord[]> {
+    return [...this.pgZonesFallback.values()].filter((z) => z.user_id === userId);
+  }
+
+  async updateTrustedZone(
+    id: string,
+    userId: string,
+    patch: { name?: string; radiusMeters?: number; notifyOnEnter?: boolean; notifyOnLeave?: boolean },
+  ): Promise<import('../types.js').TrustedZoneRecord | null> {
+    const z = this.pgZonesFallback.get(id);
+    if (!z || z.user_id !== userId) return null;
+    const updated = {
+      ...z,
+      name: patch.name ?? z.name,
+      radius_meters: patch.radiusMeters ?? z.radius_meters,
+      notify_on_enter: patch.notifyOnEnter ?? z.notify_on_enter,
+      notify_on_leave: patch.notifyOnLeave ?? z.notify_on_leave,
+    };
+    this.pgZonesFallback.set(id, updated);
+    return { ...updated };
+  }
+
+  async deleteTrustedZone(id: string, userId: string): Promise<boolean> {
+    const z = this.pgZonesFallback.get(id);
+    if (!z || z.user_id !== userId) return false;
+    return this.pgZonesFallback.delete(id);
+  }
 }

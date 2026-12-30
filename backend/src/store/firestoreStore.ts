@@ -90,15 +90,17 @@ export class FirestoreRepository implements Repository {
       ...devicesSnap.docs.map((d) => d.ref),
     ];
 
-    const [codesByOwner, linksByOwner, consentsByOwner] = await Promise.all([
+    const [codesByOwner, linksByOwner, consentsByOwner, zonesByOwner] = await Promise.all([
       this.col('pairing_codes').where('owner_user_id', '==', userId).get(),
       this.col('trusted_links').where('owner_user_id', '==', userId).get(),
       this.col('consent_records').where('user_id', '==', userId).get(),
+      this.col('trusted_zones').where('user_id', '==', userId).get(),
     ]);
     refsToDelete.push(
       ...codesByOwner.docs.map((d) => d.ref),
       ...linksByOwner.docs.map((d) => d.ref),
       ...consentsByOwner.docs.map((d) => d.ref),
+      ...zonesByOwner.docs.map((d) => d.ref),
     );
 
     for (const devId of deviceIds) {
@@ -496,5 +498,68 @@ export class FirestoreRepository implements Repository {
       }
     }
     return results.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, limit);
+  }
+
+  async createTrustedZone(input: {
+    userId: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+    notifyOnEnter: boolean;
+    notifyOnLeave: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedZoneRecord> {
+    const zone: import('../types.js').TrustedZoneRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      radius_meters: input.radiusMeters,
+      notify_on_enter: input.notifyOnEnter,
+      notify_on_leave: input.notifyOnLeave,
+      created_at: input.nowIso,
+    };
+    await this.col('trusted_zones').doc(zone.id).set(zone);
+    return { ...zone };
+  }
+
+  async listTrustedZonesByUser(userId: string): Promise<import('../types.js').TrustedZoneRecord[]> {
+    const snap = await this.col('trusted_zones').where('user_id', '==', userId).get();
+    return snap.docs
+      .map((d) => d.data() as import('../types.js').TrustedZoneRecord)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async updateTrustedZone(
+    id: string,
+    userId: string,
+    patch: { name?: string; radiusMeters?: number; notifyOnEnter?: boolean; notifyOnLeave?: boolean },
+  ): Promise<import('../types.js').TrustedZoneRecord | null> {
+    const ref = this.col('trusted_zones').doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return null;
+    const existing = doc.data() as import('../types.js').TrustedZoneRecord;
+    if (existing.user_id !== userId) return null;
+    const updated = {
+      ...existing,
+      name: patch.name ?? existing.name,
+      radius_meters: patch.radiusMeters ?? existing.radius_meters,
+      notify_on_enter: patch.notifyOnEnter ?? existing.notify_on_enter,
+      notify_on_leave: patch.notifyOnLeave ?? existing.notify_on_leave,
+    };
+    await ref.set(updated);
+    return { ...updated };
+  }
+
+  async deleteTrustedZone(id: string, userId: string): Promise<boolean> {
+    const ref = this.col('trusted_zones').doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return false;
+    const existing = doc.data() as import('../types.js').TrustedZoneRecord;
+    if (existing.user_id !== userId) return false;
+    await ref.delete();
+    return true;
   }
 }

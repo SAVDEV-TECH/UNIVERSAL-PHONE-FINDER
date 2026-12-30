@@ -138,4 +138,23 @@ export interface Repository {
     metadataMinimal: Record<string, string | number | boolean | null>;
   }): Promise<DeviceEvent>;
   listDeviceEventsForDevices(deviceIds: string[], limit?: number): Promise<DeviceEvent[]>;
+
+  // TrustedZone (cloud-synced opt-in geofence zones)
+  createTrustedZone(input: {
+    userId: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+    notifyOnEnter: boolean;
+    notifyOnLeave: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedZoneRecord>;
+  listTrustedZonesByUser(userId: string): Promise<import('../types.js').TrustedZoneRecord[]>;
+  updateTrustedZone(
+    id: string,
+    userId: string,
+    patch: { name?: string; radiusMeters?: number; notifyOnEnter?: boolean; notifyOnLeave?: boolean },
+  ): Promise<import('../types.js').TrustedZoneRecord | null>;
+  deleteTrustedZone(id: string, userId: string): Promise<boolean>;
 }

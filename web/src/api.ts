@@ -265,4 +265,55 @@ export const CompanionApi = {
       method: 'DELETE',
       token,
     }),
+
+  listZones: (baseUrl: string, token: string) =>
+    apiJson<{ zones: CloudTrustedZone[] }>(baseUrl, '/v1/zones', { token }),
+
+  createZone: (
+    baseUrl: string,
+    token: string,
+    payload: {
+      name: string;
+      latitude: number;
+      longitude: number;
+      radius_meters: number;
+      notify_on_enter?: boolean;
+      notify_on_leave?: boolean;
+    },
+  ) =>
+    apiJson<{ zone: CloudTrustedZone }>(baseUrl, '/v1/zones', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  updateZone: (
+    baseUrl: string,
+    token: string,
+    zoneId: string,
+    patch: { name?: string; radius_meters?: number; notify_on_enter?: boolean; notify_on_leave?: boolean },
+  ) =>
+    apiJson<{ zone: CloudTrustedZone }>(baseUrl, `/v1/zones/${zoneId}`, {
+      method: 'PATCH',
+      token,
+      body: patch,
+    }),
+
+  deleteZone: (baseUrl: string, token: string, zoneId: string) =>
+    apiJson<{ deleted: boolean }>(baseUrl, `/v1/zones/${zoneId}`, {
+      method: 'DELETE',
+      token,
+    }),
 };
+
+export interface CloudTrustedZone {
+  id: string;
+  user_id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+  notify_on_enter: boolean;
+  notify_on_leave: boolean;
+  created_at: string;
+}

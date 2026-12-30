@@ -362,3 +362,117 @@ export class RealMicClapDetector {
     }
   }
 }
+
+export function parseLatLng(locationText: string | null | undefined): { lat: number; lng: number } | null {
+  if (!locationText) return null;
+  const m = locationText.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  if (!m) return null;
+  const lat = Number.parseFloat(m[1]);
+  const lng = Number.parseFloat(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+export class LiveGpsWatcher {
+  private watchId: number | null = null;
+  private lastSentAt = 0;
+  private lastCoords: { lat: number; lng: number } | null = null;
+  public active = false;
+
+  start(opts: {
+    onLocation: (loc: { lat: number; lng: number; accuracyMeters: number; label: string }) => void;
+    onError: (msg: string) => void;
+  }): void {
+    this.stop();
+    if (!('geolocation' in navigator)) {
+      opts.onError('GPS Geolocation is not supported on this browser.');
+      return;
+    }
+    this.active = true;
+    this.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const acc = Math.round(pos.coords.accuracy || 0);
+        const now = Date.now();
+        const moved = this.lastCoords ? haversineMeters(this.lastCoords.lat, this.lastCoords.lng, lat, lng) : 9999;
+        if (now - this.lastSentAt >= 15000 || moved >= 15) {
+          this.lastSentAt = now;
+          this.lastCoords = { lat, lng };
+          opts.onLocation({ lat, lng, accuracyMeters: acc, label: `${lat}, ${lng} (±${acc}m Live GPS)` });
+        }
+      },
+      (err) => {
+        this.stop();
+        opts.onError(err.message || 'Live GPS Watch stopped due to location error.');
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 },
+    );
+  }
+
+  stop(): void {
+    if (this.watchId !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(this.watchId);
+    }
+    this.watchId = null;
+    this.active = false;
+  }
+}
+
+export class ScreenWakeLockController {
+  private sentinel: { release: () => Promise<void> } | null = null;
+  public active = false;
+
+  async acquire(): Promise<boolean> {
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } };
+      if (!nav.wakeLock) return false;
+      this.sentinel = await nav.wakeLock.request('screen');
+      this.active = true;
+      return true;
+    } catch {
+      this.active = false;
+      return false;
+    }
+  }
+
+  async release(): Promise<void> {
+    if (this.sentinel) {
+      await this.sentinel.release().catch(() => undefined);
+      this.sentinel = null;
+    }
+    this.active = false;
+  }
+}
+
+export async function requestAppNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  if (!('Notification' in window)) return 'unsupported';
+  if (Notification.permission === 'granted') return 'granted';
+  return Notification.requestPermission();
+}
+
+export async function showAppNotification(title: string, body: string): Promise<void> {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg && 'showNotification' in reg) {
+      await reg.showNotification(title, { body, icon: '/icon-192.png', badge: '/icon-192.png' });
+      return;
+    }
+    new Notification(title, { body, icon: '/icon-192.png' });
+  } catch {
+    // Ignore notification errors
+  }
+}
+

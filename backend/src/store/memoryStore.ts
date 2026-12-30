@@ -441,4 +441,62 @@ export class MemoryRepository implements Repository {
       .slice(0, limit)
       .map((e) => ({ ...e, metadata_minimal: { ...e.metadata_minimal } }));
   }
+
+  private trustedZones = new Map<string, import('../types.js').TrustedZoneRecord>();
+
+  async createTrustedZone(input: {
+    userId: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+    notifyOnEnter: boolean;
+    notifyOnLeave: boolean;
+    nowIso: string;
+  }): Promise<import('../types.js').TrustedZoneRecord> {
+    const zone: import('../types.js').TrustedZoneRecord = {
+      id: crypto.randomUUID(),
+      user_id: input.userId,
+      name: input.name,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      radius_meters: input.radiusMeters,
+      notify_on_enter: input.notifyOnEnter,
+      notify_on_leave: input.notifyOnLeave,
+      created_at: input.nowIso,
+    };
+    this.trustedZones.set(zone.id, zone);
+    return { ...zone };
+  }
+
+  async listTrustedZonesByUser(userId: string): Promise<import('../types.js').TrustedZoneRecord[]> {
+    return [...this.trustedZones.values()]
+      .filter((z) => z.user_id === userId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((z) => ({ ...z }));
+  }
+
+  async updateTrustedZone(
+    id: string,
+    userId: string,
+    patch: { name?: string; radiusMeters?: number; notifyOnEnter?: boolean; notifyOnLeave?: boolean },
+  ): Promise<import('../types.js').TrustedZoneRecord | null> {
+    const existing = this.trustedZones.get(id);
+    if (!existing || existing.user_id !== userId) return null;
+    const updated = {
+      ...existing,
+      name: patch.name ?? existing.name,
+      radius_meters: patch.radiusMeters ?? existing.radius_meters,
+      notify_on_enter: patch.notifyOnEnter ?? existing.notify_on_enter,
+      notify_on_leave: patch.notifyOnLeave ?? existing.notify_on_leave,
+    };
+    this.trustedZones.set(id, updated);
+    return { ...updated };
+  }
+
+  async deleteTrustedZone(id: string, userId: string): Promise<boolean> {
+    const existing = this.trustedZones.get(id);
+    if (!existing || existing.user_id !== userId) return false;
+    return this.trustedZones.delete(id);
+  }
 }
