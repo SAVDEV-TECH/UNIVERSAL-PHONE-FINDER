@@ -943,4 +943,102 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    // --- v8.1 Native Android Car Dashboard & Cloud Live Friend Tracker ---
+    private val _carDashboardActive = MutableStateFlow(false)
+    val carDashboardActive: StateFlow<Boolean> = _carDashboardActive.asStateFlow()
+
+    private val _carSpeedKmh = MutableStateFlow(0)
+    val carSpeedKmh: StateFlow<Int> = _carSpeedKmh.asStateFlow()
+
+    private val _liveTrips = MutableStateFlow<List<com.savdevtech.universalphonefinder.data.LiveTripDto>>(emptyList())
+    val liveTrips: StateFlow<List<com.savdevtech.universalphonefinder.data.LiveTripDto>> = _liveTrips.asStateFlow()
+
+    private var stopCarUpdates: (() -> Unit)? = null
+    private var lastCarSyncMs: Long = 0L
+
+    fun toggleCarDashboardMode() {
+        if (_carDashboardActive.value) {
+            stopCarUpdates?.invoke()
+            stopCarUpdates = null
+            _carDashboardActive.value = false
+            _carSpeedKmh.value = 0
+            _globalStatusBanner.value = "Car Dashboard Mode stopped."
+            return
+        }
+        val ctx = getApplication<Application>()
+        _carDashboardActive.value = true
+        _globalStatusBanner.value = "Car Dashboard Mode ON — Screen stays awake & live GPS tracking active."
+        stopCarUpdates = com.savdevtech.universalphonefinder.location.GlobalLocationHelper.startCarSpeedUpdates(
+            context = ctx,
+            onUpdate = { speedKmh, fix ->
+                _carSpeedKmh.value = speedKmh
+                _lastGlobalFix.value = fix
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastCarSyncMs >= 15_000L) {
+                    lastCarSyncMs = nowMs
+                    syncFixToCloud(fix, isSos = false)
+                }
+            },
+            onError = { err ->
+                _carDashboardActive.value = false
+                _globalStatusBanner.value = err
+            }
+        )
+    }
+
+    fun refreshLiveTrips() {
+        val session = _companion.value.session
+        if (!session.isSignedIn) return
+        viewModelScope.launch {
+            api.listLiveTrips(session.apiBaseUrl, session.accessToken)
+                .onSuccess { trips -> _liveTrips.value = trips }
+        }
+    }
+
+    fun createLiveFriendTrip(
+        friendName: String,
+        tripLabel: String,
+        onCreatedShareUrl: (String) -> Unit
+    ) {
+        val session = _companion.value.session
+        if (!session.isSignedIn) return
+        viewModelScope.launch {
+            api.createLiveTrip(
+                baseUrl = session.apiBaseUrl,
+                token = session.accessToken,
+                friendName = friendName,
+                tripLabel = tripLabel,
+                ownerName = _displayName.value
+            ).onSuccess { created ->
+                _liveTrips.value = listOf(created) + _liveTrips.value
+                val url = com.savdevtech.universalphonefinder.location.GlobalLocationHelper.buildFriendShareUrl(
+                    session.apiBaseUrl,
+                    created.shareToken
+                )
+                _globalStatusBanner.value = "Live Track Link created for ${created.friendName}!"
+                onCreatedShareUrl(url)
+            }.onFailure { err ->
+                _globalStatusBanner.value = err.message ?: "Unable to create live track link."
+            }
+        }
+    }
+
+    fun deleteLiveFriendTrip(tripId: String) {
+        val session = _companion.value.session
+        if (!session.isSignedIn) return
+        viewModelScope.launch {
+            api.deleteLiveTrip(session.apiBaseUrl, session.accessToken, tripId)
+                .onSuccess {
+                    _liveTrips.value = _liveTrips.value.filterNot { it.id == tripId }
+                    _globalStatusBanner.value = "Live friend tracking session stopped."
+                }
+        }
+    }
+
+    override fun onCleared() {
+        stopCarUpdates?.invoke()
+        stopCarUpdates = null
+        super.onCleared()
+    }
 }

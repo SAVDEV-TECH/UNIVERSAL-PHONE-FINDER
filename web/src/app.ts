@@ -713,7 +713,7 @@ function deviceLabelById(id: string): string {
 
 // Flagship Universal Phone Tracker App Icon (Executive Gold Globe + Precision GPS Pin)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=8.0" alt="Universal Phone Tracker" width="40" height="40" />
+  <img class="brand-mark" src="./icon-192.png?v=8.1" alt="Universal Phone Tracker" width="40" height="40" />
 `;
 
 const BRAND_LOCKUP = `
@@ -721,7 +721,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v8.0</span>
+      <span class="brand-ver">v8.1</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -760,7 +760,7 @@ function renderChromeInstallGuideCard(): string {
               ? '<button type="button" class="btn btn-install-pwa">Install Chrome App Now (1 Tap)</button>'
               : '<button type="button" class="btn btn-install-pwa">Check Chrome Install Prompt</button>'
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.0.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v8.0)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.1.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v8.1)</a>
         <a class="btn btn-secondary" href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
       </div>
     </div>
@@ -1203,7 +1203,7 @@ function renderHomeGreetingAndConnections(): string {
             ? `<button type="button" class="btn btn-install-pwa">Install App on Phone</button>`
             : `<span class="status-pill online">App Installed (Auto-Updates)</span>`
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.0.0-android.apk" target="_blank" rel="noopener">Android APK (v8.0)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.1.0-android.apk" target="_blank" rel="noopener">Android APK (v8.1)</a>
         <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
     </div>
@@ -4382,7 +4382,7 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v8.0' : 'Chrome Web v8.0',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v8.1' : 'Chrome Web v8.1',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });

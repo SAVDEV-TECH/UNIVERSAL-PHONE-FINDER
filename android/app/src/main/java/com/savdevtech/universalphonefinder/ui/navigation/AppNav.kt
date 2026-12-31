@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import com.savdevtech.universalphonefinder.state.FinderViewModel
 import com.savdevtech.universalphonefinder.ui.screens.AlertSettingsScreen
 import com.savdevtech.universalphonefinder.ui.screens.AutomationScreen
+import com.savdevtech.universalphonefinder.ui.screens.CarAndFriendsScreen
 import com.savdevtech.universalphonefinder.ui.screens.DiagnosticsScreen
 import com.savdevtech.universalphonefinder.ui.screens.FindActivityScreen
 import com.savdevtech.universalphonefinder.ui.screens.HomeScreen
@@ -57,6 +58,7 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val PERMISSIONS = "permissions"
     const val HOME = "home"
+    const val CAR_FRIENDS = "car_friends"
     const val DEVICES = "devices"
     const val FIND_CENTRE = "find_centre"
     const val RECOVERY = "recovery"
@@ -75,9 +77,9 @@ private data class BottomNavTab(val route: String, val label: String, val icon: 
 
 private val bottomTabs = listOf(
     BottomNavTab(Routes.HOME, "Home", Icons.Default.Home),
-    BottomNavTab(Routes.DEVICES, "Devices", Icons.Default.Devices),
-    BottomNavTab(Routes.FIND_CENTRE, "Find", Icons.Default.Radar),
-    BottomNavTab(Routes.RECOVERY, "Recovery", Icons.Default.LocationOn),
+    BottomNavTab(Routes.CAR_FRIENDS, "Car", Icons.Default.DirectionsCar),
+    BottomNavTab(Routes.DEVICES, "Phones", Icons.Default.Devices),
+    BottomNavTab(Routes.RECOVERY, "Safety", Icons.Default.LocationOn),
     BottomNavTab(Routes.SETTINGS, "Settings", Icons.Default.Settings)
 )
 
@@ -181,6 +183,7 @@ fun UniversalPhoneFinderApp(viewModel: FinderViewModel) {
             composable(Routes.HOME) {
                 HomeScreen(
                     viewModel = viewModel,
+                    onOpenCarAndFriends = { navController.navigate(Routes.CAR_FRIENDS) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenAlertSettings = { navController.navigate(Routes.ALERT_SETTINGS) },
                     onOpenTriggerSetup = { navController.navigate(Routes.FIND_CENTRE) },
@@ -193,6 +196,9 @@ fun UniversalPhoneFinderApp(viewModel: FinderViewModel) {
                     onOpenSecurity = { navController.navigate(Routes.SECURITY) },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) }
                 )
+            }
+            composable(Routes.CAR_FRIENDS) {
+                CarAndFriendsScreen(viewModel = viewModel)
             }
             composable(Routes.DEVICES) {
                 MyDevicesScreen(

@@ -117,7 +117,7 @@ export function mountFriendConsentShareApp(rootEl: HTMLElement, shareToken: stri
     rootEl.innerHTML = `
       <div class="friend-share-shell">
         <div class="row" style="margin-bottom:14px;">
-          <img class="brand-mark" src="./icon-192.png?v=8.0" alt="Universal Phone Tracker" width="42" height="42" />
+          <img class="brand-mark" src="./icon-192.png?v=8.1" alt="Universal Phone Tracker" width="42" height="42" />
           <div>
             <div class="card-eyebrow" style="color:var(--gold);">UNIVERSAL PHONE TRACKER • LIVE TRIP</div>
             <h2 style="margin:0;font-size:20px;">Consent-Based Live Location</h2>

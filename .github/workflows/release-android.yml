@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v8.0.0)'
+        description: 'Release tag (e.g. v8.1.0)'
         required: true
-        default: 'v8.0.0'
+        default: 'v8.1.0'
 
 permissions:
   contents: write
@@ -56,10 +56,9 @@ jobs:
           Includes installable Android APK (\`com.savdevtech.universalphonetracker\`), Google Play Store App Bundle (\`.aab\`), 512x512 Executive Gold Globe Icon, and 1024x500 Play Store Feature Graphic Banner.
 
           ### What's New in ${TAG_NAME}
-          - **Executive Gold Globe Theme Redesign**: Champagne-gold, deep obsidian & electric cyan UI matching your Executive Gold Globe icon across Web & Android.
+          - **Native Android Car Dashboard & Live Friend Tracker Screen**: Built directly into the Android APK & bottom navigation bar — real GPS speedometer (\`km/h\`), keep-screen-awake Car Mode, 1-tap turn-by-turn Google Maps driving navigation, and consent-based Live Friend & Caller Trip links with WhatsApp/SMS sharing, live speed/trail/battery status cards, and 1-tap Drive There.
+          - **Harmonized Executive Gold Globe Logo Lockup (Light & Dark Themes)**: Champagne-gold, ivory, and deep obsidian-navy branding that matches the Executive Gold Globe icon cleanly in both Light Theme and Dark Theme.
           - **100% Universal Phone Tracker Branding**: Updated package ID (\`com.savdevtech.universalphonetracker\`), QR codec (\`upt://pair\`), package names, and docs with zero "Finder" branding.
-          - **Car & Travel GPS Navigation Mode**: Search any city, hotel, office, or airport worldwide, plot live Google Maps driving routes + ETA + distance, live speedometer (\`km/h\`), Screen Wake Lock, and 1-tap turn-by-turn navigation.
-          - **Consent-Based Live Friend & Caller Trip Tracker**: Send a 1-tap Live Track Link on WhatsApp/SMS while calling — once your friend taps *Start Sharing My Live Location* (no login needed), watch their live moving car marker, speed (\`km/h\`), stationary/moving status (hotel/office/vehicle), and road trail in real time.
           - **Intruder Selfie Alert + SIM-Card & Offline Last-Gasp Helper**: Auto-captures a front-camera photo when Don't-Touch Anti-Theft fires, monitors Android SIM-card state, and saves automatic Last-Gasp GPS + Battery snapshots on low battery or signal drop.
           - **Complete Google Play Store Submission Pack**: Hosted Privacy Policy at https://universal-phone-tracker.cloud.run/privacy-policy, \`${AAB_OUT}\`, \`${ICON_OUT}\`, \`${BANNER_OUT}\`, and ready-to-paste copy in \`docs/PLAY_STORE_LISTING_ASSETS.md\`.
 

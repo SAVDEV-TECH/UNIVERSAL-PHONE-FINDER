@@ -65,6 +65,7 @@ import com.savdevtech.universalphonefinder.ui.theme.FinderPurple
 @Composable
 fun HomeScreen(
     viewModel: FinderViewModel,
+    onOpenCarAndFriends: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAlertSettings: () -> Unit,
     onOpenTriggerSetup: () -> Unit,
@@ -156,7 +157,7 @@ fun HomeScreen(
                 val simInfo = remember(health) {
                     com.savdevtech.universalphonefinder.security.SimAndOfflineMonitor.inspect(context)
                 }
-                Text("UNIVERSAL PHONE TRACKER v8.0 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("UNIVERSAL PHONE TRACKER v8.1 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Hey, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${simInfo.simStateLabel} • ${simInfo.transportLabel}",
@@ -193,7 +194,7 @@ fun HomeScreen(
             }
         }
 
-        // v8.0 1-Tap Protection, Car Travel & Worldwide GPS Card
+        // v8.1 1-Tap Protection, Native Car Travel & Worldwide GPS Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = if (antiTheft.triggeredReason != null) {
@@ -251,14 +252,11 @@ fun HomeScreen(
                     ) {
                         Text("Locate Worldwide", fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val targetUrl = lastGlobalFix?.googleMapsUrl ?: "https://universal-phone-tracker.cloud.run"
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-                        },
+                    Button(
+                        onClick = onOpenCarAndFriends,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (lastGlobalFix != null) "Open Maps Pin" else "Car & Friend Map")
+                        Text("Car & Friends", fontWeight = FontWeight.Bold)
                     }
                 }
                 Text(

@@ -57,6 +57,22 @@ data class RegisterDeviceResponseDto(
     val deviceSecret: String
 )
 
+data class LiveTripDto(
+    val id: String,
+    val friendName: String,
+    val tripLabel: String,
+    val shareToken: String,
+    val status: String,
+    val motionState: String,
+    val latestLat: Double?,
+    val latestLng: Double?,
+    val latestSpeedKmh: Double?,
+    val batteryPercent: Int?,
+    val placeNote: String?,
+    val trailCount: Int,
+    val updatedAt: String
+)
+
 /**
  * Lightweight companion REST client covering all Section 11 backend API routes.
  * Local clap detection NEVER depends on this client.
@@ -253,6 +269,53 @@ class CompanionApiClient {
 
     suspend fun deleteAccount(baseUrl: String, token: String): Result<Boolean> =
         requestJson("DELETE", baseUrl, "/v1/account", token, null).map { it.optBoolean("deleted", true) }
+
+    suspend fun listLiveTrips(baseUrl: String, token: String): Result<List<LiveTripDto>> =
+        requestJson("GET", baseUrl, "/v1/live-trips", token, null).map { json ->
+            val arr = json.optJSONArray("trips") ?: JSONArray()
+            List(arr.length()) { i -> parseLiveTrip(arr.getJSONObject(i)) }
+        }
+
+    suspend fun createLiveTrip(
+        baseUrl: String,
+        token: String,
+        friendName: String,
+        tripLabel: String,
+        ownerName: String
+    ): Result<LiveTripDto> = requestJson(
+        method = "POST",
+        baseUrl = baseUrl,
+        path = "/v1/live-trips",
+        token = token,
+        body = JSONObject().apply {
+            put("friend_name", friendName)
+            put("trip_label", tripLabel.ifBlank { "Live Call / Travel Share" })
+            put("owner_name", ownerName.ifBlank { "Lematinho" })
+            put("expires_in_minutes", 180)
+        }
+    ).map { json -> parseLiveTrip(json.getJSONObject("trip")) }
+
+    suspend fun deleteLiveTrip(baseUrl: String, token: String, tripId: String): Result<Boolean> =
+        requestJson("DELETE", baseUrl, "/v1/live-trips/$tripId", token, null).map { it.optBoolean("deleted", true) }
+
+    private fun parseLiveTrip(obj: JSONObject): LiveTripDto {
+        val trailArr = obj.optJSONArray("trail")
+        return LiveTripDto(
+            id = obj.getString("id"),
+            friendName = obj.optString("friend_name", "Friend"),
+            tripLabel = obj.optString("trip_label", "Live Trip"),
+            shareToken = obj.optString("share_token", ""),
+            status = obj.optString("status", "pending_consent"),
+            motionState = obj.optString("motion_state", "Waiting for friend"),
+            latestLat = if (obj.isNull("latest_lat")) null else obj.optDouble("latest_lat"),
+            latestLng = if (obj.isNull("latest_lng")) null else obj.optDouble("latest_lng"),
+            latestSpeedKmh = if (obj.isNull("latest_speed_kmh")) null else obj.optDouble("latest_speed_kmh"),
+            batteryPercent = if (obj.isNull("battery_percent")) null else obj.optInt("battery_percent"),
+            placeNote = obj.optString("place_note").takeIf { it.isNotBlank() && it != "null" },
+            trailCount = trailArr?.length() ?: 0,
+            updatedAt = obj.optString("updated_at", "")
+        )
+    }
 
     private suspend fun requestJson(
         method: String,

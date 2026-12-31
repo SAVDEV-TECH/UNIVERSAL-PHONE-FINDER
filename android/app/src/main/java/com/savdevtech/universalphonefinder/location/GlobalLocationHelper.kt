@@ -94,8 +94,70 @@ object GlobalLocationHelper {
             putExtra(Intent.EXTRA_SUBJECT, "Universal Phone Tracker — Emergency SOS")
             putExtra(Intent.EXTRA_TEXT, message)
         }
-        return Intent.createChooser(sendIntent, "Send Emergency SOS via WhatsApp / SMS").apply {
+        return Intent.createChooser(sendIntent, "Send via WhatsApp / SMS").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun buildCarNavigationUrl(destination: String): String {
+        val encoded = android.net.Uri.encode(destination.trim())
+        return "https://www.google.com/maps/dir/?api=1&destination=$encoded&travelmode=driving"
+    }
+
+    fun buildFriendShareUrl(baseUrl: String, shareToken: String): String {
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        return "$cleanBase/?track=$shareToken"
+    }
+
+    fun buildFriendInviteMessage(friendName: String, tripLabel: String, shareUrl: String): String {
+        return "Hi $friendName, tap this Universal Phone Tracker link so I can follow your live location ($tripLabel): $shareUrl"
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startCarSpeedUpdates(
+        context: Context,
+        onUpdate: (speedKmh: Int, fix: GlobalFix) -> Unit,
+        onError: (String) -> Unit
+    ): () -> Unit {
+        if (!hasLocationPermission(context)) {
+            onError("Allow Location permission to track live car speed and GPS.")
+            return {}
+        }
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            onError("Location service unavailable.")
+            return {}
+        }
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                val kmh = if (location.hasSpeed() && location.speed >= 0f) {
+                    (location.speed * 3.6f).toInt()
+                } else {
+                    0
+                }
+                onUpdate(kmh, toFix(location))
+            }
+        }
+        var started = false
+        try {
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_500L, 2f, listener, Looper.getMainLooper())
+                started = true
+            }
+            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5_000L, 5f, listener, Looper.getMainLooper())
+                started = true
+            }
+        } catch (err: Exception) {
+            onError(err.message ?: "Unable to start Car GPS tracking.")
+            return {}
+        }
+        if (!started) {
+            onError("Turn on phone GPS / Location in Quick Settings, then tap Start Car Mode.")
+            return {}
+        }
+        return {
+            runCatching { lm.removeUpdates(listener) }
         }
     }
 
