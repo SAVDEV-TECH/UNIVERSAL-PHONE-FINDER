@@ -62,7 +62,7 @@ function installAuthFailureHook(onFailure: (msg: string) => void) {
   };
 }
 
-async function fetchMapsConfig(apiBaseUrl: string): Promise<{ apiKey: string; mapId: string }> {
+export async function fetchMapsClientKey(apiBaseUrl: string): Promise<{ apiKey: string; mapId: string }> {
   if (!mapsConfigPromise) {
     const base = apiBaseUrl.trim().replace(/\/+$/, '');
     mapsConfigPromise = fetch(`${base}/api/maps-config`)
@@ -74,6 +74,42 @@ async function fetchMapsConfig(apiBaseUrl: string): Promise<{ apiKey: string; ma
       .catch(() => ({ apiKey: '', mapId: 'DEMO_MAP_ID' }));
   }
   return mapsConfigPromise;
+}
+
+export function buildMapsEmbedUrl(opts: {
+  apiKey: string;
+  mode: 'search' | 'directions';
+  destination: string;
+  origin?: string | null;
+  center?: { lat: number; lng: number } | null;
+}): string {
+  const { apiKey, mode, destination, origin, center } = opts;
+  const params = new URLSearchParams();
+  params.set('key', apiKey);
+  if (mode === 'directions' && origin && origin.trim()) {
+    params.set('origin', origin.trim());
+    params.set('destination', destination.trim());
+    params.set('mode', 'driving');
+    params.set('units', 'metric');
+    return `https://www.google.com/maps/embed/v1/directions?${params.toString()}`;
+  }
+  params.set('q', destination.trim());
+  if (center) {
+    params.set('center', `${center.lat.toFixed(6)},${center.lng.toFixed(6)}`);
+    params.set('zoom', '13');
+  }
+  return `https://www.google.com/maps/embed/v1/search?${params.toString()}`;
+}
+
+export function buildGoogleMapsDirectionsLink(destination: string, origin?: string | null): string {
+  const params = new URLSearchParams();
+  params.set('api', '1');
+  params.set('destination', destination.trim());
+  params.set('travelmode', 'driving');
+  if (origin && origin.trim()) {
+    params.set('origin', origin.trim());
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
 export async function mountLiveDeviceMap(opts: {
@@ -102,7 +138,7 @@ export async function mountLiveDeviceMap(opts: {
     return;
   }
 
-  const { apiKey, mapId } = await fetchMapsConfig(apiBaseUrl);
+  const { apiKey, mapId } = await fetchMapsClientKey(apiBaseUrl);
   if (!apiKey) {
     showError('Google Maps API key is not configured on the server (GOOGLE_MAPS_CLIENT_KEY).');
     return;

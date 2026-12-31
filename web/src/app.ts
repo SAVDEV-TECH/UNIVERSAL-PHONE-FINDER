@@ -40,6 +40,9 @@ import {
   type LastGaspSnapshot,
 } from './deviceRuntime.js';
 import {
+  buildGoogleMapsDirectionsLink,
+  buildMapsEmbedUrl,
+  fetchMapsClientKey,
   mountLiveDeviceMap,
   type MapCarRouteOverlay,
   type MapDevicePin,
@@ -147,8 +150,16 @@ interface AppState {
   automationRules: CloudAutomationRule[];
   liveTrips: LiveTripSessionDto[];
   carSearchQuery: string;
+  carOriginQuery: string;
   carSearchResults: PlaceSearchResult[];
   carRoute: MapCarRouteOverlay | null;
+  carEmbed: {
+    mode: 'search' | 'directions';
+    destination: string;
+    origin: string | null;
+    embedUrl: string;
+    navUrl: string;
+  } | null;
   carSpeedKmh: number | null;
   carDrivingActive: boolean;
   intruderSelfieEnabled: boolean;
@@ -431,8 +442,10 @@ const state: AppState = {
   automationRules: [],
   liveTrips: [],
   carSearchQuery: '',
+  carOriginQuery: '',
   carSearchResults: [],
   carRoute: null,
+  carEmbed: null,
   carSpeedKmh: null,
   carDrivingActive: false,
   intruderSelfieEnabled: true,
@@ -1889,7 +1902,9 @@ function renderDevicesAndPairingTab(): string {
 function renderTravelAndFriendsTab(): string {
   const placesHtml =
     state.carSearchResults.length === 0
-      ? `<div class="muted" style="font-size:13px;">Type any destination above — a city, hotel, office, airport, or landmark anywhere in the world — then tap <strong>Search Place</strong>.</div>`
+      ? state.carEmbed
+        ? ''
+        : `<div class="muted" style="font-size:13px;">Type any destination above — a city, hotel, office, airport, or landmark anywhere in the world — then tap <strong>Get Driving Route (Car)</strong> or <strong>Find Place on Map</strong>.</div>`
       : state.carSearchResults
           .map((p, idx) => {
             const name = p.displayName?.text ?? 'Destination';
@@ -1998,17 +2013,55 @@ function renderTravelAndFriendsTab(): string {
       }
     </div>
 
-    <!-- Car & Travel Destination Search -->
+    <!-- Car & Travel Destination Search (100% Free via Google Maps Embed API + 1-Tap Turn-by-Turn) -->
     <div class="panel-card">
       <div class="card-eyebrow" style="color:var(--gold);">CAR &amp; TRAVEL DESTINATION TRACKER</div>
       <h3 class="card-title">Put Phone in Your Car &amp; Track Where You Want to Travel</h3>
       <p class="muted" style="margin:4px 0 12px;font-size:13px;">
-        Search any city, hotel, office, airport, or street anywhere in the world. Tap <strong>Route Here (Car)</strong> to draw the live driving path on Google Maps.
+        Type any city, hotel, office, airport, or street anywhere in the world. Tap <strong>Get Driving Route (Car)</strong> to see your live road route, distance &amp; travel time right here — or tap <strong>Open Voice Turn-by-Turn</strong> to launch voice navigation in your car.
       </p>
-      <form id="car-search-form" class="row" style="margin-bottom:12px;flex-wrap:wrap;">
-        <input id="car-dest-input" type="text" value="${escapeHtml(state.carSearchQuery)}" placeholder="e.g. Eko Hotel Lagos, Abuja Airport, London Heathrow..." style="flex:1;min-width:220px;" required />
-        <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Search Place</button>
+      <form id="car-search-form" class="col-stack" style="gap:8px;margin-bottom:12px;">
+        <div class="row" style="flex-wrap:wrap;gap:8px;">
+          <input id="car-dest-input" type="text" value="${escapeHtml(state.carSearchQuery)}" placeholder="Where to? e.g. Eko Hotel Lagos, Abuja Airport, London Heathrow..." style="flex:2;min-width:220px;" required />
+          <input id="car-origin-input" type="text" value="${escapeHtml(state.carOriginQuery)}" placeholder="From (leave blank to use your live GPS automatically)" style="flex:1.4;min-width:200px;" />
+        </div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;">
+          <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Get Driving Route (Car)</button>
+          <button type="button" id="btn-car-embed-search" class="btn btn-secondary" ${state.busy ? 'disabled' : ''}>Find Place on Map</button>
+          ${
+            state.carSearchQuery.trim()
+              ? `<a class="btn btn-secondary" href="${escapeHtml(buildGoogleMapsDirectionsLink(state.carSearchQuery, state.carOriginQuery || null))}" target="_blank" rel="noopener noreferrer">Open Voice Turn-by-Turn</a>`
+              : ''
+          }
+        </div>
       </form>
+      ${
+        state.carEmbed
+          ? `
+            <div class="panel-card" style="background:var(--surface-alt);padding:12px;margin-bottom:12px;">
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <span class="status-pill online">${state.carEmbed.mode === 'directions' ? 'LIVE CAR DRIVING ROUTE' : 'LIVE PLACE MAP'}</span>
+                  <strong style="margin-left:8px;">${escapeHtml(state.carEmbed.destination)}</strong>
+                  ${state.carEmbed.origin ? `<span class="muted" style="font-size:12px;"> • From ${escapeHtml(state.carEmbed.origin)}</span>` : ''}
+                </div>
+                <div class="row" style="gap:6px;flex-wrap:wrap;">
+                  <a class="btn" href="${escapeHtml(state.carEmbed.navUrl)}" target="_blank" rel="noopener noreferrer">Start Voice Turn-by-Turn</a>
+                  <button type="button" id="btn-clear-car-embed" class="btn btn-secondary">Clear</button>
+                </div>
+              </div>
+              <iframe
+                title="Google Maps Car Navigation"
+                src="${escapeHtml(state.carEmbed.embedUrl)}"
+                style="border:0;width:100%;height:380px;border-radius:12px;background:#0b1324;"
+                loading="lazy"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"
+              ></iframe>
+            </div>
+          `
+          : ''
+      }
       <div class="col-stack" style="gap:8px;">${placesHtml}</div>
     </div>
 
@@ -2842,31 +2895,98 @@ function attachHandlers() {
     });
   });
 
-  // v8.0 Car & Travel Destination Search (Places New via backend proxy)
-  document.getElementById('car-search-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = document.getElementById('car-dest-input') as HTMLInputElement | null;
-    const query = input?.value.trim() ?? '';
-    if (!query) return;
-    state.carSearchQuery = query;
+  // v8.1 Free Car & Travel Destination Search + Driving Directions (Google Maps Embed API via Client Key)
+  const openFreeCarEmbed = async (requestedMode: 'directions' | 'search') => {
+    const destInput = document.getElementById('car-dest-input') as HTMLInputElement | null;
+    const originInput = document.getElementById('car-origin-input') as HTMLInputElement | null;
+    const destination = destInput?.value.trim() ?? state.carSearchQuery.trim();
+    const typedOrigin = originInput?.value.trim() ?? '';
+    if (!destination) {
+      setBanner('warn', 'Type a destination (city, hotel, office, or airport) first.');
+      render();
+      return;
+    }
+    state.carSearchQuery = destination;
+    state.carOriginQuery = typedOrigin;
     state.busy = true;
     render();
     try {
+      const { apiKey } = await fetchMapsClientKey(state.session.apiBaseUrl);
+      if (!apiKey) {
+        throw new Error('Google Maps client key is not configured on the server.');
+      }
       const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
-      const center = selfDev ? parseLatLng(selfDev.last_known_location) : null;
-      const res = await CompanionApi.searchDestinationPlaces(state.session.apiBaseUrl, query, center);
-      state.carSearchResults = res.places ?? [];
-      if (state.carSearchResults.length === 0) {
-        setBanner('warn', `No places found for "${query}". Try adding a city or country name.`);
+      const savedCenter = selfDev ? parseLatLng(selfDev.last_known_location) : null;
+
+      let resolvedMode: 'directions' | 'search' = requestedMode;
+      let originLabel: string | null = typedOrigin || null;
+      let originParam: string | null = typedOrigin || null;
+
+      if (requestedMode === 'directions' && !originParam) {
+        try {
+          const gps = await getRealBrowserLocation();
+          originParam = `${gps.lat.toFixed(6)},${gps.lng.toFixed(6)}`;
+          originLabel = 'Your Live GPS';
+        } catch {
+          if (savedCenter) {
+            originParam = `${savedCenter.lat.toFixed(6)},${savedCenter.lng.toFixed(6)}`;
+            originLabel = 'Last Known Phone GPS';
+          } else {
+            resolvedMode = 'search';
+          }
+        }
+      }
+
+      const embedUrl = buildMapsEmbedUrl({
+        apiKey,
+        mode: resolvedMode,
+        destination,
+        origin: originParam,
+        center: savedCenter,
+      });
+      const navUrl = buildGoogleMapsDirectionsLink(destination, originParam);
+
+      state.carEmbed = {
+        mode: resolvedMode,
+        destination,
+        origin: originLabel,
+        embedUrl,
+        navUrl,
+      };
+      if (resolvedMode === 'directions') {
+        await wakeLockCtrl.acquire();
+        setBanner(
+          'ok',
+          `Live car driving route loaded to "${destination}" (from ${originLabel}). Tap "Start Voice Turn-by-Turn" for voice guidance.`,
+        );
+      } else if (requestedMode === 'directions') {
+        setBanner(
+          'ok',
+          `Showing "${destination}" on Google Maps. Type a starting city in "From" (or allow GPS) to plot the road route from your location.`,
+        );
       } else {
-        setBanner('ok', `Found ${state.carSearchResults.length} destination(s). Tap "Route Here (Car)" to plot your route.`);
+        setBanner('ok', `Showing "${destination}" on Google Maps.`);
       }
     } catch (err) {
-      setBanner('error', err instanceof Error ? err.message : 'Destination search failed.');
+      setBanner('error', err instanceof Error ? err.message : 'Unable to load Google Maps view.');
     } finally {
       state.busy = false;
       render();
     }
+  };
+
+  document.getElementById('car-search-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await openFreeCarEmbed('directions');
+  });
+
+  document.getElementById('btn-car-embed-search')?.addEventListener('click', async () => {
+    await openFreeCarEmbed('search');
+  });
+
+  document.getElementById('btn-clear-car-embed')?.addEventListener('click', () => {
+    state.carEmbed = null;
+    render();
   });
 
   // v8.0 Compute Real Car Driving Route (Routes API via backend proxy)
