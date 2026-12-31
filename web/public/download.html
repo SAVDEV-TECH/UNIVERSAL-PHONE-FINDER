@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Download Universal Phone Tracker v8.1 — Free Android &amp; Chrome App</title>
+    <meta
+      name="description"
+      content="Download Universal Phone Tracker (v8.1.0) free for Android (Infinix, Tecno, Samsung, Redmi, all brands) or install instantly from Chrome. Worldwide GPS, Car Navigation, Live Friend Trip Tracker, Don't-Touch + Intruder Selfie Anti-Theft & 1-Tap SOS."
+    />
+    <meta property="og:title" content="Download Universal Phone Tracker v8.1 (Free)" />
+    <meta
+      property="og:description"
+      content="Track your phones worldwide, navigate in your car, follow a friend's live trip while calling, and protect against theft. 100% Free Android APK & Chrome App."
+    />
+    <meta property="og:image" content="https://universal-phone-tracker.cloud.run/icon-512.png?v=8.1" />
+    <meta name="theme-color" content="#070b14" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=8.1" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=8.1" />
+    <style>
+      :root {
+        --bg: #070b14;
+        --surface: rgba(15, 23, 42, 0.86);
+        --surface-alt: rgba(20, 30, 52, 0.92);
+        --border: rgba(232, 195, 103, 0.24);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --gold: #f0cc6e;
+        --gold-deep: #d4af37;
+        --cyan: #38bdf8;
+        --ok: #34d399;
+        --shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+      }
+
+      :root[data-theme='light'] {
+        --bg: #faf6ee;
+        --surface: #fffdf9;
+        --surface-alt: #f7f1e3;
+        --border: rgba(181, 137, 34, 0.28);
+        --text: #0b1324;
+        --muted: #475569;
+        --gold: #9a6f14;
+        --gold-deep: #b58922;
+        --cyan: #0284c7;
+        --ok: #059669;
+        --shadow: 0 14px 36px rgba(120, 83, 10, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background:
+          radial-gradient(circle at top right, rgba(212, 175, 55, 0.16), transparent 44%),
+          radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.12), transparent 44%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 20px 16px 48px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .brand-mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        box-shadow: 0 6px 18px rgba(212, 175, 55, 0.28);
+      }
+
+      .brand-super {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+
+      .ver-pill {
+        font-size: 10px;
+        letter-spacing: 0.04em;
+        padding: 1px 7px;
+        border-radius: 999px;
+        border: 1px solid rgba(212, 175, 55, 0.45);
+        background: rgba(212, 175, 55, 0.14);
+        color: var(--gold);
+      }
+
+      .brand-wordmark {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .hero {
+        position: relative;
+        overflow: hidden;
+        border-radius: 22px;
+        border: 1px solid var(--border);
+        background:
+          linear-gradient(125deg, rgba(7, 11, 20, 0.92) 0%, rgba(15, 23, 42, 0.86) 58%, rgba(15, 23, 42, 0.72) 100%),
+          url('/hero-gold-globe.jpg?v=8.1') center / cover no-repeat;
+        box-shadow: var(--shadow);
+        padding: 26px 22px;
+        margin-bottom: 18px;
+      }
+
+      :root[data-theme='light'] .hero {
+        background:
+          linear-gradient(125deg, rgba(255, 253, 247, 0.96) 0%, rgba(250, 244, 228, 0.9) 62%, rgba(224, 242, 254, 0.86) 100%),
+          url('/hero-gold-globe.jpg?v=8.1') center / cover no-repeat;
+      }
+
+      .app-header {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+
+      .app-icon-lg {
+        width: 86px;
+        height: 86px;
+        border-radius: 22px;
+        border: 2px solid rgba(232, 195, 103, 0.55);
+        box-shadow: 0 12px 30px rgba(212, 175, 55, 0.32);
+        flex-shrink: 0;
+      }
+
+      .app-title {
+        margin: 0 0 4px;
+        font-size: clamp(24px, 4vw, 32px);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .app-sub {
+        color: var(--gold);
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .badge {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(212, 175, 55, 0.12);
+        color: var(--text);
+      }
+
+      .badge.ok {
+        border-color: rgba(52, 211, 153, 0.45);
+        background: rgba(16, 185, 129, 0.14);
+        color: var(--ok);
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 18px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 13px 20px;
+        border-radius: 13px;
+        font-weight: 700;
+        font-size: 14.5px;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+      }
+
+      .btn-gold {
+        background: linear-gradient(135deg, #f3d27a 0%, #d4af37 58%, #b58922 100%);
+        color: #090e1a;
+        box-shadow: 0 10px 26px rgba(212, 175, 55, 0.35);
+      }
+
+      .btn-cyan {
+        background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 22px rgba(2, 132, 199, 0.28);
+      }
+
+      .btn-ghost {
+        background: var(--surface-alt);
+        color: var(--text);
+        border-color: var(--border);
+      }
+
+      .btn-sm {
+        padding: 8px 13px;
+        font-size: 13px;
+        border-radius: 10px;
+      }
+
+      .toast {
+        display: none;
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 11px;
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        background: rgba(16, 185, 129, 0.14);
+        color: var(--ok);
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .card {
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        padding: 20px;
+        margin-bottom: 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 4px;
+      }
+
+      h2 {
+        margin: 0 0 12px;
+        font-size: 19px;
+        letter-spacing: -0.01em;
+      }
+
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+
+      .step-box {
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface-alt);
+        padding: 14px;
+      }
+
+      .step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #f3d27a, #d4af37);
+        color: #090e1a;
+        font-weight: 800;
+        font-size: 13px;
+        margin-bottom: 8px;
+      }
+
+      .step-box h3 {
+        margin: 0 0 4px;
+        font-size: 14.5px;
+      }
+
+      .step-box p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .feat-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 12px;
+      }
+
+      .feat {
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface-alt);
+        padding: 14px;
+      }
+
+      .feat strong {
+        display: block;
+        font-size: 14.5px;
+        margin-bottom: 4px;
+      }
+
+      .feat span {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 8px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .footer a {
+        color: var(--gold);
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      .footer a:hover {
+        text-decoration: underline;
+      }
+
+      @media (max-width: 560px) {
+        .cta-row .btn {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="topbar">
+        <a class="brand-lockup" href="/">
+          <img class="brand-mark" src="/icon-192.png?v=8.1" alt="Universal Phone Tracker" />
+          <div>
+            <div class="brand-super">
+              <span>UNIVERSAL</span>
+              <span class="ver-pill">v8.1</span>
+            </div>
+            <div class="brand-wordmark">Phone Tracker</div>
+          </div>
+        </a>
+        <div class="top-actions">
+          <button type="button" id="btn-theme-toggle" class="btn btn-ghost btn-sm">Theme: Dark</button>
+          <a class="btn btn-ghost btn-sm" href="/">Open Web App</a>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="app-header">
+          <img class="app-icon-lg" src="/icon-512.png?v=8.1" alt="Universal Phone Tracker Executive Gold Globe Icon" />
+          <div>
+            <h1 class="app-title">Universal Phone Tracker</h1>
+            <div class="app-sub">SAVDEV-TECH • Official Free Release (v8.1.0 • Build 14)</div>
+            <div class="badges">
+              <span class="badge ok">100% Free (₦0)</span>
+              <span class="badge">Android 8.0+ (Infinix, Tecno, Samsung, All Phones)</span>
+              <span class="badge">iPhone &amp; PC Chrome App</span>
+              <span class="badge">Zero Audio Recording</span>
+            </div>
+          </div>
+        </div>
+
+        <p style="margin: 0; font-size: 14.5px; max-width: 720px;">
+          Track your phones worldwide, mount your phone in your car for live driving routes &amp; GPS speed, follow a friend's live moving location while calling (consent-based), and stop thieves with Don't-Touch Alarm, Intruder Selfie Alert &amp; 1-Tap SOS.
+        </p>
+
+        <div class="cta-row">
+          <a
+            id="btn-download-apk"
+            class="btn btn-gold"
+            href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.1.0-android.apk"
+            rel="noopener noreferrer"
+          >
+            ⬇ Download Android APK (v8.1.0)
+          </a>
+          <a class="btn btn-cyan" href="/">
+            📱 Open &amp; Install Chrome App (All Phones)
+          </a>
+          <a
+            id="btn-share-whatsapp"
+            class="btn btn-ghost"
+            href="https://wa.me/?text=Download%20Universal%20Phone%20Tracker%20(Free%20Android%20%26%20Chrome%20App)%20for%20worldwide%20GPS%20tracking%2C%20Car%20Navigation%2C%20Live%20Friend%20Trip%20tracking%20%26%20Anti-Theft%3A%20https%3A%2F%2Funiversal-phone-tracker.cloud.run%2Fdownload"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            💬 Share on WhatsApp
+          </a>
+          <button type="button" id="btn-copy-link" class="btn btn-ghost">
+            🔗 Copy Download Link
+          </button>
+        </div>
+        <div id="copy-toast" class="toast" role="status">Download link copied! Paste it on WhatsApp, SMS, or Telegram to share.</div>
+      </section>
+
+      <section class="card">
+        <div class="eyebrow">EASY 3-STEP ANDROID INSTALL</div>
+        <h2>How to Install on Infinix, Tecno, Samsung, Redmi, or Any Android Phone</h2>
+        <div class="steps-grid">
+          <div class="step-box">
+            <div class="step-num">1</div>
+            <h3>Tap "Download Android APK"</h3>
+            <p>Your phone downloads <strong>UniversalPhoneTracker-v8.1.0-android.apk</strong> safely in seconds.</p>
+          </div>
+          <div class="step-box">
+            <div class="step-num">2</div>
+            <h3>Open the Downloaded File</h3>
+            <p>Tap the file in your Downloads notification. If Android asks <em>"Allow from this source"</em>, tap <strong>Settings → Allow</strong> once.</p>
+          </div>
+          <div class="step-box">
+            <div class="step-num">3</div>
+            <h3>Tap Install &amp; Open</h3>
+            <p>Your <strong>Executive Gold Globe</strong> app icon appears straight on your Home Screen — ready to use anywhere in the world!</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="eyebrow">NO APK NEEDED? USE CHROME INSTALL</div>
+        <h2>Install in 10 Seconds Without Downloading an APK (Works on iPhone &amp; Android)</h2>
+        <p style="margin: 0 0 10px; font-size: 13.5px; color: var(--muted);">
+          Tap <strong>Open &amp; Install Chrome App</strong> above → tap Chrome's <strong>⋮ menu</strong> (or Safari's <strong>Share</strong> button on iPhone) → tap <strong>Add to Home screen / Install</strong>. It runs full-screen with the Executive Gold Globe icon and updates automatically whenever a new version drops.
+        </p>
+      </section>
+
+      <section class="card">
+        <div class="eyebrow">WHAT'S INSIDE v8.1.0</div>
+        <h2>All Features Included 100% Free</h2>
+        <div class="feat-grid">
+          <div class="feat">
+            <strong>🌍 Worldwide GPS Phone Tracker</strong>
+            <span>Locate your paired phones anywhere in Nigeria or outside the country, ring loudly at 100% volume, and lock down Lost Mode.</span>
+          </div>
+          <div class="feat">
+            <strong>🚗 Car &amp; Travel GPS Dashboard</strong>
+            <span>Search any city, hotel, office, or airport, view live driving routes, real GPS speedometer (km/h), keep-screen-awake mode, and 1-tap voice navigation.</span>
+          </div>
+          <div class="feat">
+            <strong>📞 Live Friend &amp; Caller Trip Link</strong>
+            <span>Send a 1-tap link on WhatsApp while calling — once your friend consents (no login needed), follow their live car movement, speed &amp; road trail.</span>
+          </div>
+          <div class="feat">
+            <strong>🛡️ Don't-Touch + Intruder Selfie Alert</strong>
+            <span>Arms real motion &amp; charger-unplug sensors, sounds a loud siren if moved, and snaps a front-camera photo with GPS pin.</span>
+          </div>
+          <div class="feat">
+            <strong>🆘 1-Tap Emergency SOS</strong>
+            <span>Sends your exact live GPS link and emergency alert straight to your trusted contacts on WhatsApp or SMS.</span>
+          </div>
+          <div class="feat">
+            <strong>📶 SIM-Card &amp; Offline Last-Gasp Recovery</strong>
+            <span>Automatically saves your final GPS pin and battery level before signal loss or low battery, plus monitors SIM changes on Android.</span>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div>Package ID: <code>com.savdevtech.universalphonetracker</code> • v8.1.0</div>
+        <div style="display: flex; gap: 14px; flex-wrap: wrap;">
+          <a href="/">Open Live App</a>
+          <a href="/privacy-policy">Privacy Policy</a>
+          <a href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/tag/v8.1.0" target="_blank" rel="noopener noreferrer">All Release Files</a>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        const THEME_KEY = 'upf_web_theme_v2';
+        const toggleBtn = document.getElementById('btn-theme-toggle');
+        function applyTheme(mode) {
+          document.documentElement.setAttribute('data-theme', mode);
+          if (toggleBtn) toggleBtn.textContent = mode === 'light' ? 'Theme: Light' : 'Theme: Dark';
+        }
+        const saved = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+        applyTheme(saved);
+        toggleBtn?.addEventListener('click', function () {
+          const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+          localStorage.setItem(THEME_KEY, next);
+          applyTheme(next);
+        });
+
+        const copyBtn = document.getElementById('btn-copy-link');
+        const toast = document.getElementById('copy-toast');
+        copyBtn?.addEventListener('click', async function () {
+          const url = window.location.origin + '/download';
+          try {
+            await navigator.clipboard.writeText(url);
+          } catch (_) {
+            const tmp = document.createElement('input');
+            tmp.value = url;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            tmp.remove();
+          }
+          if (toast) {
+            toast.style.display = 'block';
+            setTimeout(() => {
+              toast.style.display = 'none';
+            }, 4000);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

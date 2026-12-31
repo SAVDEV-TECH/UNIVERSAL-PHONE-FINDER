@@ -1,9 +1,10 @@
-const CACHE_NAME = 'upt-pwa-v8-1-2';
+const CACHE_NAME = 'upt-pwa-v8-1-3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
+  '/download',
   '/styles.css?v=8.1',
-  '/app.js?v=8.1.2',
+  '/app.js?v=8.1.3',
   '/api.js',
   '/qr.js',
   '/deviceRuntime.js',

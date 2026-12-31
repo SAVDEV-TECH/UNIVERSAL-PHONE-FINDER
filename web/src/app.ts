@@ -1252,6 +1252,7 @@ function renderHomeGreetingAndConnections(): string {
             : `<span class="status-pill online">App Installed (Auto-Updates)</span>`
         }
         <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.1.0-android.apk" target="_blank" rel="noopener">Android APK (v8.1)</a>
+        <a class="btn btn-secondary" href="/download" target="_blank" rel="noopener">Free Download Page</a>
         <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
     </div>

@@ -105,6 +105,10 @@ export function createApp(options: CreateAppOptions) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(publicDir, 'privacy-policy.html'));
     });
+    app.get('/download', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(publicDir, 'download.html'));
+    });
     app.use(
       express.static(publicDir, {
         extensions: ['html'],
