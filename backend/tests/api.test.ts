@@ -61,7 +61,7 @@ async function registerDevice(
   return res.body as { device: { id: string; device_name: string }; device_secret: string };
 }
 
-describe('Universal Phone Finder Companion API', () => {
+describe('Universal Phone Tracker Companion API', () => {
   it('enforces auth, device ownership isolation, and device updates (FR-07)', async () => {
     const { app } = createTestHarness();
 
@@ -551,5 +551,63 @@ describe('Universal Phone Finder Companion API', () => {
     assert.equal((await request(app).delete(`/v1/zones/${zoneId}`).set('Authorization', `Bearer ${alice.access_token}`)).status, 200);
     assert.equal((await request(app).delete(`/v1/trusted-people/${personId}`).set('Authorization', `Bearer ${alice.access_token}`)).status, 200);
     assert.equal((await request(app).delete(`/v1/automations/${ruleId}`).set('Authorization', `Bearer ${alice.access_token}`)).status, 200);
+  });
+
+  it('supports consent-based Live Friend / Moving-Vehicle Trip tracking and Maps proxy validation (v8.0)', async () => {
+    const { app } = createTestHarness();
+    const owner = await registerUser(app, 'travel@example.com');
+
+    // 1. Create a live friend tracking session
+    const created = await request(app)
+      .post('/v1/live-trips')
+      .set('Authorization', `Bearer ${owner.access_token}`)
+      .send({
+        friend_name: 'Chidi',
+        trip_label: 'Driving on Third Mainland Bridge',
+        owner_name: 'Lematinho',
+        expires_in_minutes: 120,
+      });
+    assert.equal(created.status, 201);
+    const trip = created.body.trip as { id: string; share_token: string; status: string };
+    assert.equal(trip.status, 'pending_consent');
+
+    // 2. Reject ping without explicit consent
+    const noConsent = await request(app)
+      .post(`/v1/live-trips/public/${trip.share_token}/ping`)
+      .send({ latitude: 6.5244, longitude: 3.3792, speed_kmh: 64 });
+    assert.equal(noConsent.status, 400);
+
+    // 3. Accept ping with explicit consent & classify moving vehicle
+    const ping1 = await request(app)
+      .post(`/v1/live-trips/public/${trip.share_token}/ping`)
+      .send({
+        consent_granted: true,
+        latitude: 6.5244,
+        longitude: 3.3792,
+        accuracy_meters: 10,
+        speed_kmh: 64,
+        battery_percent: 82,
+        place_note: 'In car heading to Eko Hotel',
+      });
+    assert.equal(ping1.status, 200);
+    assert.ok(String(ping1.body.motion_state).includes('Moving in Vehicle'));
+
+    // 4. Owner lists trips and sees live coordinates + trail
+    const list = await request(app).get('/v1/live-trips').set('Authorization', `Bearer ${owner.access_token}`);
+    assert.equal(list.status, 200);
+    assert.equal(list.body.trips.length, 1);
+    assert.equal(list.body.trips[0].status, 'sharing');
+    assert.equal(list.body.trips[0].trail.length, 1);
+
+    // 5. Friend stops sharing immediately
+    const stop = await request(app).post(`/v1/live-trips/public/${trip.share_token}/stop`).send();
+    assert.equal(stop.status, 200);
+    assert.equal(stop.body.status, 'stopped');
+
+    // 6. Maps proxy input validation (reject empty query / missing origin)
+    const badPlace = await request(app).post('/api/places/search').send({ query: '' });
+    assert.equal(badPlace.status, 400);
+    const badRoute = await request(app).post('/api/routes').send({ origin: null, destination: null });
+    assert.equal(badRoute.status, 400);
   });
 });

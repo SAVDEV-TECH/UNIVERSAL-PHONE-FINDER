@@ -368,7 +368,140 @@ export const CompanionApi = {
       method: 'DELETE',
       token,
     }),
+
+  // v8.0 Car & Travel Navigation (Server-proxied Google Maps Places New & Routes API)
+  searchDestinationPlaces: (
+    baseUrl: string,
+    query: string,
+    center?: { lat: number; lng: number } | null,
+  ) =>
+    apiJson<{ places?: PlaceSearchResult[] }>(baseUrl, '/api/places/search', {
+      method: 'POST',
+      body: { query, ...(center ? { center } : {}) },
+    }),
+
+  computeCarRoute: (
+    baseUrl: string,
+    origin: { lat: number; lng: number } | string,
+    destination: { lat: number; lng: number } | string,
+    travelMode: 'DRIVE' | 'WALK' | 'TWO_WHEELER' | 'TRANSIT' = 'DRIVE',
+  ) =>
+    apiJson<{ routes?: ComputedRouteResult[] }>(baseUrl, '/api/routes', {
+      method: 'POST',
+      body: { origin, destination, travelMode },
+    }),
+
+  // v8.0 Consent-Based Live Friend / Moving-Vehicle Tracker
+  listLiveTrips: (baseUrl: string, token: string) =>
+    apiJson<{ trips: LiveTripSessionDto[] }>(baseUrl, '/v1/live-trips', { token }),
+
+  createLiveTrip: (
+    baseUrl: string,
+    token: string,
+    payload: { friend_name: string; trip_label?: string; owner_name?: string; expires_in_minutes?: number },
+  ) =>
+    apiJson<{ trip: LiveTripSessionDto }>(baseUrl, '/v1/live-trips', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  deleteLiveTrip: (baseUrl: string, token: string, tripId: string) =>
+    apiJson<{ deleted: boolean }>(baseUrl, `/v1/live-trips/${tripId}`, {
+      method: 'DELETE',
+      token,
+    }),
+
+  getPublicLiveTrip: (baseUrl: string, shareToken: string) =>
+    apiJson<{ trip: PublicLiveTripDto }>(baseUrl, `/v1/live-trips/public/${encodeURIComponent(shareToken)}`),
+
+  pingPublicLiveTrip: (
+    baseUrl: string,
+    shareToken: string,
+    payload: {
+      consent_granted: true;
+      latitude: number;
+      longitude: number;
+      accuracy_meters: number;
+      speed_kmh: number | null;
+      heading_deg: number | null;
+      battery_percent: number | null;
+      place_note?: string;
+    },
+  ) =>
+    apiJson<{ ok: boolean; status: string; motion_state: string; updated_at: string; trail_count: number }>(
+      baseUrl,
+      `/v1/live-trips/public/${encodeURIComponent(shareToken)}/ping`,
+      { method: 'POST', body: payload },
+    ),
+
+  stopPublicLiveTrip: (baseUrl: string, shareToken: string) =>
+    apiJson<{ ok: boolean; status: string }>(
+      baseUrl,
+      `/v1/live-trips/public/${encodeURIComponent(shareToken)}/stop`,
+      { method: 'POST' },
+    ),
 };
+
+export interface PlaceSearchResult {
+  id: string;
+  displayName?: { text?: string };
+  formattedAddress?: string;
+  location?: { latitude: number; longitude: number };
+}
+
+export interface ComputedRouteResult {
+  distanceMeters?: number;
+  duration?: string;
+  polyline?: { encodedPolyline?: string };
+}
+
+export interface LiveTripPointDto {
+  lat: number;
+  lng: number;
+  accuracy_meters: number;
+  speed_kmh: number | null;
+  heading_deg: number | null;
+  captured_at: string;
+}
+
+export interface LiveTripSessionDto {
+  id: string;
+  owner_user_id: string;
+  owner_name: string;
+  friend_name: string;
+  trip_label: string;
+  share_token: string;
+  status: 'pending_consent' | 'sharing' | 'stopped' | 'expired';
+  consent_granted_at: string | null;
+  created_at: string;
+  expires_at: string;
+  updated_at: string;
+  latest_lat: number | null;
+  latest_lng: number | null;
+  latest_accuracy_meters: number | null;
+  latest_speed_kmh: number | null;
+  latest_heading_deg: number | null;
+  motion_state: string;
+  battery_percent: number | null;
+  place_note: string | null;
+  trail: LiveTripPointDto[];
+}
+
+export interface PublicLiveTripDto {
+  id: string;
+  owner_name: string;
+  friend_name: string;
+  trip_label: string;
+  status: 'pending_consent' | 'sharing' | 'stopped' | 'expired';
+  expires_at: string;
+  updated_at: string;
+  motion_state: string;
+  latest_lat: number | null;
+  latest_lng: number | null;
+  latest_speed_kmh: number | null;
+  place_note: string | null;
+}
 
 export interface CloudTrustedZone {
   id: string;

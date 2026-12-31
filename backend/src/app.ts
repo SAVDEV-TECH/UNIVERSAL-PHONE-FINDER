@@ -20,6 +20,8 @@ import { createPrivacyRouter } from './routes/privacy.js';
 import { createZonesRouter } from './routes/zones.js';
 import { createTrustedPeopleRouter } from './routes/trustedPeople.js';
 import { createAutomationsRouter } from './routes/automations.js';
+import { createMapsProxyRouter } from './routes/mapsProxy.js';
+import { createLiveTripsRouter } from './routes/liveTrips.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -64,7 +66,7 @@ export function createApp(options: CreateAppOptions) {
     res.status(200).json({
       status: 'ok',
       service: 'universal-phone-tracker-api',
-      version: '7.1.0',
+      version: '8.0.0',
       storage: storageMode,
       privacy_mode: 'no-ambient-audio-storage',
     });
@@ -81,6 +83,7 @@ export function createApp(options: CreateAppOptions) {
       mapId: process.env.GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
     });
   });
+  app.use('/api', createMapsProxyRouter());
 
   app.use('/v1/auth', createAuthRouter(config, repo, now));
 
@@ -91,11 +94,17 @@ export function createApp(options: CreateAppOptions) {
   app.use('/v1/zones', requireAuth, createZonesRouter(repo, now));
   app.use('/v1/trusted-people', requireAuth, createTrustedPeopleRouter(repo, now));
   app.use('/v1/automations', requireAuth, createAutomationsRouter(repo, now));
+  const firestoreDbId = storageMode.startsWith('firestore:') ? storageMode.slice('firestore:'.length) : undefined;
+  app.use('/v1/live-trips', createLiveTripsRouter(requireAuth, now, firestoreDbId));
   app.use('/v1', requireAuth, createPrivacyRouter(repo, now));
 
-  // Serve bundled Web Companion Dashboard (including /.well-known/assetlinks.json for TWA)
+  // Serve bundled Web Companion Dashboard (including /.well-known/assetlinks.json & /privacy-policy)
   const publicDir = path.resolve(__dirname, '..', 'public');
   if (fs.existsSync(path.join(publicDir, 'index.html'))) {
+    app.get('/privacy-policy', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(publicDir, 'privacy-policy.html'));
+    });
     app.use(
       express.static(publicDir, {
         extensions: ['html'],

@@ -6,7 +6,9 @@ import {
   type CloudTrustedZone,
   type DeviceEvent,
   type FindCommand,
+  type LiveTripSessionDto,
   type PairingCodeResponse,
+  type PlaceSearchResult,
   type PublicDevice,
   type TrustedDeviceLink,
 } from './api.js';
@@ -20,21 +22,38 @@ import {
 import { DEFAULT_LEMATINHO_AVATAR } from './defaultAvatar.js';
 import {
   AntiTheftMotionGuard,
+  captureIntruderSelfie,
   detectRealDeviceInfo,
   getRealBrowserLocation,
   haversineMeters,
   LiveGpsWatcher,
   parseLatLng,
   PwaInstallController,
+  readLastGaspSnapshot,
   RealAlarmPlayer,
   RealMicClapDetector,
   requestAppNotificationPermission,
+  saveLastGaspSnapshot,
   ScreenWakeLockController,
   showAppNotification,
+  type IntruderCaptureRecord,
+  type LastGaspSnapshot,
 } from './deviceRuntime.js';
-import { mountLiveDeviceMap, type MapDevicePin, type MapZoneCircle } from './mapsView.js';
+import {
+  mountLiveDeviceMap,
+  type MapCarRouteOverlay,
+  type MapDevicePin,
+  type MapFriendTripOverlay,
+  type MapZoneCircle,
+} from './mapsView.js';
+import {
+  formatRouteDistance,
+  formatRouteDuration,
+  getFriendTrackTokenFromUrl,
+  mountFriendConsentShareApp,
+} from './v8Features.js';
 
-type Tab = 'home' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
+type Tab = 'home' | 'travel' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
 type ThemeMode = 'dark' | 'light';
 type SecurityEventFilter =
   | 'all'
@@ -126,6 +145,15 @@ interface AppState {
   trustedZones: TrustedZone[];
   trustedPeople: CloudTrustedPerson[];
   automationRules: CloudAutomationRule[];
+  liveTrips: LiveTripSessionDto[];
+  carSearchQuery: string;
+  carSearchResults: PlaceSearchResult[];
+  carRoute: MapCarRouteOverlay | null;
+  carSpeedKmh: number | null;
+  carDrivingActive: boolean;
+  intruderSelfieEnabled: boolean;
+  intruderCaptures: IntruderCaptureRecord[];
+  lastGasp: LastGaspSnapshot | null;
   lostModeDraft: {
     deviceId: string;
     message: string;
@@ -401,6 +429,15 @@ const state: AppState = {
   trustedZones: loadSavedZones(),
   trustedPeople: [],
   automationRules: [],
+  liveTrips: [],
+  carSearchQuery: '',
+  carSearchResults: [],
+  carRoute: null,
+  carSpeedKmh: null,
+  carDrivingActive: false,
+  intruderSelfieEnabled: true,
+  intruderCaptures: [],
+  lastGasp: readLastGaspSnapshot(),
   lostModeDraft: {
     deviceId: '',
     message: 'This phone is lost. Please help give it back.',
@@ -594,7 +631,7 @@ async function refreshAll(silent = false) {
   }
   try {
     const { apiBaseUrl, accessToken } = state.session;
-    const [devRes, linkRes, cmdRes, evRes, profRes, zoneRes, peopleRes, rulesRes] = await Promise.all([
+    const [devRes, linkRes, cmdRes, evRes, profRes, zoneRes, peopleRes, rulesRes, tripsRes] = await Promise.all([
       CompanionApi.listDevices(apiBaseUrl, accessToken),
       CompanionApi.listLinks(apiBaseUrl, accessToken),
       CompanionApi.listFindCommands(apiBaseUrl, accessToken),
@@ -603,6 +640,7 @@ async function refreshAll(silent = false) {
       CompanionApi.listZones(apiBaseUrl, accessToken).catch(() => ({ zones: [] as CloudTrustedZone[] })),
       CompanionApi.listTrustedPeople(apiBaseUrl, accessToken).catch(() => ({ people: [] as CloudTrustedPerson[] })),
       CompanionApi.listAutomations(apiBaseUrl, accessToken).catch(() => ({ rules: [] as CloudAutomationRule[] })),
+      CompanionApi.listLiveTrips(apiBaseUrl, accessToken).catch(() => ({ trips: [] as LiveTripSessionDto[] })),
     ]);
     state.devices = devRes.devices;
     state.links = linkRes.links;
@@ -611,6 +649,7 @@ async function refreshAll(silent = false) {
     state.trustedZones = mapCloudZones(zoneRes.zones, state.devices);
     state.trustedPeople = peopleRes.people;
     state.automationRules = rulesRes.rules;
+    state.liveTrips = tripsRes.trips;
     if (state.devices.some((d) => d.location_sharing_enabled)) {
       state.trustedLocationConsent = true;
     }
@@ -674,7 +713,7 @@ function deviceLabelById(id: string): string {
 
 // Flagship Universal Phone Tracker App Icon (Executive Gold Globe + Precision GPS Pin)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=7.1" alt="Universal Phone Tracker" width="38" height="38" />
+  <img class="brand-mark" src="./icon-192.png?v=8.0" alt="Universal Phone Tracker" width="40" height="40" />
 `;
 
 const BRAND_LOCKUP = `
@@ -682,7 +721,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v7.1</span>
+      <span class="brand-ver">v8.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -705,7 +744,7 @@ function renderChromeInstallGuideCard(): string {
         }
       </div>
       <p class="muted" style="margin:6px 0 12px;font-size:13px;">
-        Install straight from Google Chrome in 10 seconds — no Play Store needed. It creates a real Home Screen icon and runs full-screen like a native app.
+        Install straight from Google Chrome in 10 seconds — it creates a real Home Screen icon, runs full-screen, and updates automatically whenever new versions ship.
       </p>
       <div class="stat-mini-grid" style="margin-bottom:12px;">
         <div class="stat-mini"><div class="label">Step 1 (Android Chrome)</div><div class="val" style="font-size:12.5px;">Tap the <strong>⋮</strong> menu (top-right of Chrome)</div></div>
@@ -721,7 +760,8 @@ function renderChromeInstallGuideCard(): string {
               ? '<button type="button" class="btn btn-install-pwa">Install Chrome App Now (1 Tap)</button>'
               : '<button type="button" class="btn btn-install-pwa">Check Chrome Install Prompt</button>'
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Download Android APK</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.0.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v8.0)</a>
+        <a class="btn btn-secondary" href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
       </div>
     </div>
   `;
@@ -731,6 +771,8 @@ function navIcon(kind: Tab): string {
   switch (kind) {
     case 'home':
       return `<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>`;
+    case 'travel':
+      return `<svg viewBox="0 0 24 24"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>`;
     case 'devices':
       return `<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>`;
     case 'find':
@@ -1146,12 +1188,14 @@ function renderHomeGreetingAndConnections(): string {
         ? 'ARMED — Watching motion & charger'
         : 'Tap to arm — alarms if grabbed or unplugged';
 
+  const activeFriendsCount = state.liveTrips.filter((t) => t.status === 'sharing').length;
+
   return `
     <div class="greet-card">
       <div>
-        <div class="card-eyebrow">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE • WORLDWIDE GPS</div>
+        <div class="card-eyebrow" style="color:var(--gold);">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE • WORLDWIDE GPS</div>
         <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
-        <div class="muted">Track &amp; ring your phones from any country, anytime — installed Chrome App updates automatically!</div>
+        <div class="muted">Track your phones worldwide, navigate in your car, follow a friend's live car trip while calling, or arm anti-theft.</div>
       </div>
       <div class="row">
         ${
@@ -1159,7 +1203,7 @@ function renderHomeGreetingAndConnections(): string {
             ? `<button type="button" class="btn btn-install-pwa">Install App on Phone</button>`
             : `<span class="status-pill online">App Installed (Auto-Updates)</span>`
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v7.1.0-android.apk" target="_blank" rel="noopener">Android APK (v7.1)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.0.0-android.apk" target="_blank" rel="noopener">Android APK (v8.0)</a>
         <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
     </div>
@@ -1177,17 +1221,29 @@ function renderHomeGreetingAndConnections(): string {
         : ''
     }
 
-    <!-- Super-Easy 6-Tile Native-App Action Pad -->
+    <!-- Super-Easy 6-Tile Native-App Action Pad (Executive Gold Edition) -->
     <div class="easy-action-grid">
+      <button type="button" class="easy-tile tile-gold nav-jump" data-jump="travel">
+        <span class="easy-tile-icon" aria-hidden="true">🚗</span>
+        <strong>Car &amp; Travel GPS</strong>
+        <span class="muted">Search any place, get driving route &amp; live car speed</span>
+      </button>
+
+      <button type="button" class="easy-tile tile-gold nav-jump" data-jump="travel">
+        <span class="easy-tile-icon" aria-hidden="true">📞</span>
+        <strong>Track Friend / Caller</strong>
+        <span class="muted">${activeFriendsCount > 0 ? `${activeFriendsCount} friend(s) sharing live now` : 'Locate friends in car, hotel or office via 1-tap link'}</span>
+      </button>
+
       <button type="button" class="easy-tile tile-cyan btn-share-gps" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>
         <span class="easy-tile-icon" aria-hidden="true">📍</span>
         <strong>${hasRealGps ? 'Update My Location' : 'Locate My Phone'}</strong>
-        <span class="muted">Pin exact real GPS on Google Maps</span>
+        <span class="muted">Pin exact worldwide GPS on Google Maps</span>
       </button>
 
       <button type="button" class="easy-tile ${antiTheftGuard.armed || antiTheftGuard.triggeredReason ? 'tile-rose active-guard' : 'tile-purple'} btn-toggle-antitheft">
         <span class="easy-tile-icon" aria-hidden="true">🛡️</span>
-        <strong>${antiTheftGuard.armed || antiTheftGuard.triggeredReason ? 'Disarm Don\'t-Touch' : 'Don\'t-Touch Alarm'}</strong>
+        <strong>${antiTheftGuard.armed || antiTheftGuard.triggeredReason ? 'Disarm Don\'t-Touch' : 'Don\'t-Touch + Selfie'}</strong>
         <span class="muted">${escapeHtml(antiTheftStateLabel)}</span>
       </button>
 
@@ -1197,35 +1253,23 @@ function renderHomeGreetingAndConnections(): string {
         <span class="muted">Send real GPS &amp; WhatsApp help alert</span>
       </button>
 
-      <button type="button" class="easy-tile ${state.dsp.findModeActive ? 'tile-emerald active-guard' : 'tile-sky'} btn-dsp-toggle-quick">
-        <span class="easy-tile-icon" aria-hidden="true">👏</span>
-        <strong>${state.dsp.findModeActive ? 'Clap Detector: ON' : 'Clap to Find'}</strong>
-        <span class="muted">${state.dsp.findModeActive ? 'Clap twice now — tap to turn off' : 'Clap twice to make this phone ring'}</span>
-      </button>
-
       ${
         quickTarget && isDeviceLinkedToCompanion(quickTarget.id)
           ? `
-            <button type="button" class="easy-tile tile-purple btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">
+            <button type="button" class="easy-tile tile-sky btn-quick-ring" data-target="${escapeHtml(quickTarget.id)}">
               <span class="easy-tile-icon" aria-hidden="true">🔔</span>
               <strong>Ring ${escapeHtml(quickTarget.device_name)}</strong>
-              <span class="muted">Play loud alarm on your other phone</span>
-            </button>
-          `
-          : `
-            <button type="button" class="easy-tile tile-purple nav-jump" data-jump="find">
-              <span class="easy-tile-icon" aria-hidden="true">🔔</span>
-              <strong>Ring Any Phone</strong>
               <span class="muted">Sound loud alarm &amp; flashlight remotely</span>
             </button>
           `
+          : `
+            <button type="button" class="easy-tile ${state.dsp.findModeActive ? 'tile-emerald active-guard' : 'tile-sky'} btn-dsp-toggle-quick">
+              <span class="easy-tile-icon" aria-hidden="true">👏</span>
+              <strong>${state.dsp.findModeActive ? 'Clap Detector: ON' : 'Clap to Track'}</strong>
+              <span class="muted">${state.dsp.findModeActive ? 'Clap twice now — tap to turn off' : 'Clap twice to make this phone ring'}</span>
+            </button>
+          `
       }
-
-      <button type="button" class="easy-tile tile-sky nav-jump" data-jump="devices">
-        <span class="easy-tile-icon" aria-hidden="true">📱</span>
-        <strong>${hasPairedPhone ? 'Manage My Phones' : 'Connect 2nd Phone'}</strong>
-        <span class="muted">Link Infinix, Tecno, Samsung or iPhone</span>
-      </button>
     </div>
 
     <div class="panel-card">
@@ -1842,6 +1886,208 @@ function renderDevicesAndPairingTab(): string {
   `;
 }
 
+function renderTravelAndFriendsTab(): string {
+  const placesHtml =
+    state.carSearchResults.length === 0
+      ? `<div class="muted" style="font-size:13px;">Type any destination above — a city, hotel, office, airport, or landmark anywhere in the world — then tap <strong>Search Place</strong>.</div>`
+      : state.carSearchResults
+          .map((p, idx) => {
+            const name = p.displayName?.text ?? 'Destination';
+            const addr = p.formattedAddress ?? '';
+            const hasLoc = Boolean(p.location);
+            return `
+              <div class="panel-card" style="background:var(--surface-alt);padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <strong>${escapeHtml(name)}</strong>
+                  <div class="muted" style="font-size:12px;">${escapeHtml(addr)}</div>
+                </div>
+                <div class="row">
+                  <button type="button" class="btn btn-route-place" data-place-idx="${idx}" ${!hasLoc || state.busy ? 'disabled' : ''}>Route Here (Car)</button>
+                  ${
+                    hasLoc
+                      ? `<a class="btn btn-secondary" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${p.location!.latitude},${p.location!.longitude}`)}&travelmode=driving" target="_blank" rel="noopener noreferrer">Google Maps Nav</a>`
+                      : ''
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+  const tripsHtml =
+    state.liveTrips.length === 0
+      ? `<div class="muted" style="font-size:13px;">No active friend tracking links yet. Create one below and send it on WhatsApp or SMS while calling your friend!</div>`
+      : state.liveTrips
+          .map((trip) => {
+            const shareUrl = `${window.location.origin}/?track=${encodeURIComponent(trip.share_token)}`;
+            const waText = `Hi ${trip.friend_name}, tap this Universal Phone Tracker link so I can follow your live location (${trip.trip_label}): ${shareUrl}`;
+            const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+            const hasPos = trip.latest_lat !== null && trip.latest_lng !== null;
+            const navHref = hasPos
+              ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${trip.latest_lat},${trip.latest_lng}`)}&travelmode=driving`
+              : '';
+            const pillClass = trip.status === 'sharing' ? 'online' : trip.status === 'pending_consent' ? 'pending' : 'failed';
+            return `
+              <div class="panel-card" style="background:var(--surface-alt);">
+                <div class="row" style="justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;">
+                  <div>
+                    <strong>${escapeHtml(trip.friend_name)}</strong>
+                    <span class="muted" style="font-size:12px;"> • ${escapeHtml(trip.trip_label)}</span>
+                  </div>
+                  <span class="status-pill ${pillClass}">${escapeHtml(trip.status.replace('_', ' ').toUpperCase())}</span>
+                </div>
+                <div class="stat-mini-grid" style="margin-bottom:10px;">
+                  <div class="stat-mini"><div class="label">Live Status</div><div class="val">${escapeHtml(trip.motion_state)}</div></div>
+                  <div class="stat-mini"><div class="label">Vehicle Speed</div><div class="val">${trip.latest_speed_kmh !== null ? `${Math.round(trip.latest_speed_kmh)} km/h` : 'Waiting'}</div></div>
+                  <div class="stat-mini"><div class="label">Road Trail</div><div class="val">${trip.trail.length} GPS pts</div></div>
+                  <div class="stat-mini"><div class="label">Battery / Note</div><div class="val">${trip.battery_percent !== null ? `${trip.battery_percent}%` : '—'}${trip.place_note ? ` • ${escapeHtml(trip.place_note)}` : ''}</div></div>
+                </div>
+                <div class="row" style="flex-wrap:wrap;">
+                  <a class="btn" href="${waHref}" target="_blank" rel="noopener noreferrer">Send Link on WhatsApp</a>
+                  <button type="button" class="btn btn-secondary btn-copy-trip-link" data-url="${escapeHtml(shareUrl)}">Copy Track Link</button>
+                  ${navHref ? `<a class="btn btn-secondary" href="${navHref}" target="_blank" rel="noopener noreferrer">Drive to ${escapeHtml(trip.friend_name)}</a>` : ''}
+                  <button type="button" class="btn btn-danger btn-delete-trip" data-trip-id="${escapeHtml(trip.id)}">Stop / Remove</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+  return `
+    <!-- Live Interactive Google Map (Shows Car Driving Route + Moving Friend Trails + Your Phones) -->
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow" style="color:var(--gold);">WORLDWIDE CAR NAVIGATION &amp; LIVE FRIEND MAP</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Live Google Map — Routes, Moving Vehicles &amp; Phones</h3>
+        <button type="button" id="btn-toggle-car-drive" class="btn ${state.carDrivingActive ? 'btn-danger' : ''}">
+          ${state.carDrivingActive ? 'Stop Car Dashboard Mode' : 'Start Car Dashboard Mode'}
+        </button>
+      </div>
+      <div class="car-hud-strip">
+        <div class="car-hud-box">
+          <div class="hud-label">CAR SPEED</div>
+          <div class="hud-val">${state.carSpeedKmh !== null ? `${Math.round(state.carSpeedKmh)} km/h` : state.carDrivingActive ? '0 km/h' : 'Standby'}</div>
+        </div>
+        <div class="car-hud-box">
+          <div class="hud-label">ROUTE DISTANCE</div>
+          <div class="hud-val">${state.carRoute ? escapeHtml(state.carRoute.distanceLabel) : 'No route'}</div>
+        </div>
+        <div class="car-hud-box">
+          <div class="hud-label">ESTIMATED TIME</div>
+          <div class="hud-val">${state.carRoute ? escapeHtml(state.carRoute.durationLabel) : '—'}</div>
+        </div>
+        <div class="car-hud-box">
+          <div class="hud-label">SCREEN AWAKE</div>
+          <div class="hud-val">${wakeLockCtrl.active ? 'ON (Car Ready)' : 'Auto'}</div>
+        </div>
+      </div>
+      <div id="live-google-map-alert" role="alert" class="banner error" style="display:none;margin-bottom:10px;"></div>
+      <div id="live-google-map" class="live-google-map" style="height:360px;border-radius:14px;overflow:hidden;"></div>
+      ${
+        state.carRoute
+          ? `
+            <div class="row" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;">
+              <div><strong>Heading to:</strong> ${escapeHtml(state.carRoute.destinationName)} (${escapeHtml(state.carRoute.distanceLabel)} • ${escapeHtml(state.carRoute.durationLabel)})</div>
+              <div class="row">
+                <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${state.carRoute.destinationLat},${state.carRoute.destinationLng}`)}&travelmode=driving" target="_blank" rel="noopener noreferrer">Open Voice Turn-by-Turn</a>
+                <button type="button" id="btn-clear-car-route" class="btn btn-secondary">Clear Route</button>
+              </div>
+            </div>
+          `
+          : ''
+      }
+    </div>
+
+    <!-- Car & Travel Destination Search -->
+    <div class="panel-card">
+      <div class="card-eyebrow" style="color:var(--gold);">CAR &amp; TRAVEL DESTINATION TRACKER</div>
+      <h3 class="card-title">Put Phone in Your Car &amp; Track Where You Want to Travel</h3>
+      <p class="muted" style="margin:4px 0 12px;font-size:13px;">
+        Search any city, hotel, office, airport, or street anywhere in the world. Tap <strong>Route Here (Car)</strong> to draw the live driving path on Google Maps.
+      </p>
+      <form id="car-search-form" class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+        <input id="car-dest-input" type="text" value="${escapeHtml(state.carSearchQuery)}" placeholder="e.g. Eko Hotel Lagos, Abuja Airport, London Heathrow..." style="flex:1;min-width:220px;" required />
+        <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Search Place</button>
+      </form>
+      <div class="col-stack" style="gap:8px;">${placesHtml}</div>
+    </div>
+
+    <!-- Consent-Based Live Friend / Caller & Moving-Vehicle Tracker -->
+    <div class="panel-card glow-purple">
+      <div class="card-eyebrow" style="color:var(--gold);">LIVE FRIEND &amp; CALLER TRACKER (CONSENT-BASED)</div>
+      <h3 class="card-title">Locate a Friend in a Car, Hotel, Office, or While Calling</h3>
+      <p class="muted" style="margin:4px 0 12px;font-size:13px;">
+        Want to see where your friend is while calling them — whether they are moving in a car/motor, at a hotel, or in the office?
+        Create a 1-tap Live Track Link and send it on WhatsApp/SMS. Once your friend taps <strong>Start Sharing My Live Location</strong> (works on any phone, no login needed!), you will watch their live moving car pin, speed (km/h), and road trail update right on the map above.
+      </p>
+      <form id="create-live-trip-form" class="row" style="margin-bottom:14px;flex-wrap:wrap;">
+        <input id="trip-friend-name" type="text" placeholder="Friend's name (e.g. Chidi, Tunde)" style="flex:1;min-width:160px;" required />
+        <input id="trip-label-input" type="text" placeholder="Purpose (e.g. On call / Driving to Hotel)" style="flex:1;min-width:190px;" />
+        <button type="submit" class="btn" ${state.busy ? 'disabled' : ''}>Create Live Track Link</button>
+      </form>
+      <div class="col-stack" style="gap:10px;">${tripsHtml}</div>
+    </div>
+  `;
+}
+
+function renderIntruderAndOfflineCard(): string {
+  const shotsHtml =
+    state.intruderCaptures.length === 0
+      ? `<div class="muted" style="font-size:12.5px;">No intruder photos captured yet. When Don't-Touch Anti-Theft triggers (or when you tap Test Camera Capture), the snapshot + GPS pin appears here.</div>`
+      : state.intruderCaptures
+          .map(
+            (shot) => `
+              <div class="panel-card" style="background:var(--surface-alt);">
+                <div class="row" style="justify-content:space-between;flex-wrap:wrap;">
+                  <strong>${escapeHtml(shot.reason)}</strong>
+                  <span class="muted" style="font-size:11.5px;">${fmtTime(shot.capturedAt)}</span>
+                </div>
+                ${shot.gpsLabel ? `<div class="muted" style="font-size:12px;margin-top:4px;">GPS: ${escapeHtml(shot.gpsLabel)}</div>` : ''}
+                <img class="intruder-shot" src="${shot.dataUrl}" alt="Intruder security capture" />
+                <div class="row" style="margin-top:8px;">
+                  <a class="btn btn-secondary" href="${shot.dataUrl}" download="intruder-${escapeHtml(shot.id)}.jpg">Save Photo</a>
+                </div>
+              </div>
+            `,
+          )
+          .join('');
+
+  return `
+    <!-- v8.0 Intruder Selfie Alert + SIM/Offline Last-Gasp Recovery Helper -->
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow" style="color:var(--gold);">ANTI-THEFT EVIDENCE &amp; OFFLINE RECOVERY (v8.0)</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Intruder Selfie Alert &amp; SIM / Offline Last-Gasp Helper</h3>
+        <span class="status-pill ${navigator.onLine ? 'online' : 'failed'}">${navigator.onLine ? 'Network Online' : 'Offline Mode'}</span>
+      </div>
+      <p class="muted" style="margin:6px 0 12px;font-size:13px;">
+        Automatically takes a front-camera photo when your Don't-Touch Alarm fires, and saves a Last-Gasp GPS + Battery snapshot whenever your signal drops or SIM changes (Android APK monitors SIM card state directly).
+      </p>
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
+        <button type="button" id="btn-toggle-intruder-selfie" class="btn ${state.intruderSelfieEnabled ? '' : 'btn-secondary'}">
+          Intruder Selfie on Alarm: ${state.intruderSelfieEnabled ? 'ON' : 'OFF'}
+        </button>
+        <button type="button" id="btn-test-intruder-selfie" class="btn btn-secondary">Test Front-Camera Capture</button>
+        <button type="button" id="btn-save-last-gasp" class="btn btn-secondary">Save Last-Gasp Offline Snapshot</button>
+        ${state.intruderCaptures.length > 0 ? `<button type="button" id="btn-clear-intruder-shots" class="btn btn-danger">Clear Photos</button>` : ''}
+      </div>
+      ${
+        state.lastGasp
+          ? `
+            <div class="stat-mini-grid" style="margin-bottom:12px;">
+              <div class="stat-mini"><div class="label">Last-Gasp Trigger</div><div class="val">${escapeHtml(state.lastGasp.reason)}</div></div>
+              <div class="stat-mini"><div class="label">Saved GPS Pin</div><div class="val">${escapeHtml(state.lastGasp.gpsLabel ?? 'Tap Locate My Phone first')}</div></div>
+              <div class="stat-mini"><div class="label">Battery / Network</div><div class="val">${state.lastGasp.batteryPercent !== null ? `${state.lastGasp.batteryPercent}%` : '—'} • ${escapeHtml(state.lastGasp.networkStatus)}</div></div>
+              <div class="stat-mini"><div class="label">Captured At</div><div class="val">${fmtTime(state.lastGasp.capturedAt)}</div></div>
+            </div>
+          `
+          : ''
+      }
+      <div class="col-stack" style="gap:10px;">${shotsHtml}</div>
+    </div>
+  `;
+}
+
 // Feature 4 (Last Known Device Information) + Feature 6 (Lost Phone Mode) + Feature 8 (Trusted Location Alerts)
 function renderRecoveryTab(): string {
   const target = state.devices.find((d) => d.id === state.lostModeDraft.deviceId) ?? state.devices[0];
@@ -1879,6 +2125,8 @@ function renderRecoveryTab(): string {
           .join('');
 
   return `
+    ${renderIntruderAndOfflineCard()}
+
     <!-- Feature 6: Lost Phone Mode -->
     <div class="panel-card glow-rose">
       <div class="card-eyebrow">6. LOST PHONE MODE</div>
@@ -2235,9 +2483,10 @@ function renderSettingsTab(): string {
 function renderDashboardShell(): string {
   const navItems: Array<{ id: Tab; label: string; subtitle: string }> = [
     { id: 'home', label: 'Home', subtitle: 'Overview and quick actions' },
+    { id: 'travel', label: 'Car & Friends', subtitle: 'Car GPS navigation & live friend trips' },
     { id: 'devices', label: 'My Devices', subtitle: 'Manage connected phones' },
     { id: 'find', label: 'Track Phone', subtitle: 'Remote ringing and sound detection' },
-    { id: 'recovery', label: 'Recovery', subtitle: 'Lost-device recovery' },
+    { id: 'recovery', label: 'Recovery', subtitle: 'Anti-theft, intruder selfie & lost mode' },
     { id: 'activity', label: 'Activity', subtitle: 'Alerts and device history' },
     { id: 'settings', label: 'Settings', subtitle: 'Privacy and preferences' },
   ];
@@ -2251,15 +2500,17 @@ function renderDashboardShell(): string {
     ? `<div class="col-stack">${renderDeviceDetailView(detailDev)}</div>`
     : state.activeTab === 'home'
       ? renderDashboardHome()
-      : state.activeTab === 'devices'
-        ? `<div class="col-stack">${renderDevicesAndPairingTab()}</div>`
-        : state.activeTab === 'find'
-          ? `<div class="col-stack">${renderFindPhoneTab()}</div>`
-          : state.activeTab === 'recovery'
-            ? `<div class="col-stack">${renderRecoveryTab()}</div>`
-            : state.activeTab === 'activity'
-              ? `<div class="col-stack">${renderActivityTab()}</div>`
-              : renderSettingsTab();
+      : state.activeTab === 'travel'
+        ? `<div class="col-stack">${renderTravelAndFriendsTab()}</div>`
+        : state.activeTab === 'devices'
+          ? `<div class="col-stack">${renderDevicesAndPairingTab()}</div>`
+          : state.activeTab === 'find'
+            ? `<div class="col-stack">${renderFindPhoneTab()}</div>`
+            : state.activeTab === 'recovery'
+              ? `<div class="col-stack">${renderRecoveryTab()}</div>`
+              : state.activeTab === 'activity'
+                ? `<div class="col-stack">${renderActivityTab()}</div>`
+                : renderSettingsTab();
 
   return `
     <div class="dashboard-layout">
@@ -2339,8 +2590,8 @@ function renderDashboardShell(): string {
     <nav class="mobile-bottom-nav" aria-label="App navigation">
       ${[
         { id: 'home' as Tab, label: 'Home' },
+        { id: 'travel' as Tab, label: 'Car' },
         { id: 'devices' as Tab, label: 'Phones' },
-        { id: 'find' as Tab, label: 'Track' },
         { id: 'recovery' as Tab, label: 'Safety' },
         { id: 'settings' as Tab, label: 'Settings' },
       ]
@@ -2575,10 +2826,259 @@ function attachHandlers() {
           state.incomingRingAlert = { commandId: 'local-antitheft', sound: 'Emergency Siren', from: 'Don\'t-Touch Shield' };
           setBanner('error', `ANTI-THEFT ALERT: ${reason}`);
           void showAppNotification('Universal Phone Tracker — Anti-Theft Alert!', reason);
+          if (state.intruderSelfieEnabled) {
+            const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+            void captureIntruderSelfie(reason, selfDev?.last_known_location ?? null)
+              .then((shot) => {
+                state.intruderCaptures = [shot, ...state.intruderCaptures].slice(0, 6);
+                setBanner('error', `ANTI-THEFT ALERT + Intruder Selfie captured! Open Recovery to view photo.`);
+                render();
+              })
+              .catch(() => undefined);
+          }
           render();
         },
       });
     });
+  });
+
+  // v8.0 Car & Travel Destination Search (Places New via backend proxy)
+  document.getElementById('car-search-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('car-dest-input') as HTMLInputElement | null;
+    const query = input?.value.trim() ?? '';
+    if (!query) return;
+    state.carSearchQuery = query;
+    state.busy = true;
+    render();
+    try {
+      const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+      const center = selfDev ? parseLatLng(selfDev.last_known_location) : null;
+      const res = await CompanionApi.searchDestinationPlaces(state.session.apiBaseUrl, query, center);
+      state.carSearchResults = res.places ?? [];
+      if (state.carSearchResults.length === 0) {
+        setBanner('warn', `No places found for "${query}". Try adding a city or country name.`);
+      } else {
+        setBanner('ok', `Found ${state.carSearchResults.length} destination(s). Tap "Route Here (Car)" to plot your route.`);
+      }
+    } catch (err) {
+      setBanner('error', err instanceof Error ? err.message : 'Destination search failed.');
+    } finally {
+      state.busy = false;
+      render();
+    }
+  });
+
+  // v8.0 Compute Real Car Driving Route (Routes API via backend proxy)
+  document.querySelectorAll<HTMLButtonElement>('.btn-route-place').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.placeIdx);
+      const place = state.carSearchResults[idx];
+      if (!place?.location) return;
+      state.busy = true;
+      render();
+      try {
+        let origin: { lat: number; lng: number } | null = null;
+        try {
+          const gps = await getRealBrowserLocation();
+          origin = { lat: gps.lat, lng: gps.lng };
+        } catch {
+          const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+          origin = selfDev ? parseLatLng(selfDev.last_known_location) : null;
+        }
+        if (!origin) {
+          throw new Error('Allow GPS Location (or tap Locate My Phone first) so we know your starting point.');
+        }
+        const dest = { lat: place.location.latitude, lng: place.location.longitude };
+        const res = await CompanionApi.computeCarRoute(state.session.apiBaseUrl, origin, dest, 'DRIVE');
+        const r = res.routes?.[0];
+        state.carRoute = {
+          destinationName: place.displayName?.text ?? 'Destination',
+          destinationAddress: place.formattedAddress ?? '',
+          destinationLat: dest.lat,
+          destinationLng: dest.lng,
+          encodedPolyline: r?.polyline?.encodedPolyline ?? '',
+          distanceLabel: formatRouteDistance(r?.distanceMeters),
+          durationLabel: formatRouteDuration(r?.duration),
+        };
+        await wakeLockCtrl.acquire();
+        setBanner(
+          'ok',
+          `Car route ready to ${state.carRoute.destinationName}: ${state.carRoute.distanceLabel} (${state.carRoute.durationLabel}).`,
+        );
+      } catch (err) {
+        setBanner('error', err instanceof Error ? err.message : 'Unable to compute driving route.');
+      } finally {
+        state.busy = false;
+        render();
+      }
+    });
+  });
+
+  document.getElementById('btn-clear-car-route')?.addEventListener('click', () => {
+    state.carRoute = null;
+    render();
+  });
+
+  // v8.0 Car Dashboard Mode (Live GPS Speedometer + Screen Wake Lock + Cloud Pin)
+  document.getElementById('btn-toggle-car-drive')?.addEventListener('click', async () => {
+    if (state.carDrivingActive) {
+      liveGpsWatcher.stop();
+      await wakeLockCtrl.release();
+      state.carDrivingActive = false;
+      state.carSpeedKmh = null;
+      setBanner('ok', 'Car Dashboard Mode stopped.');
+      render();
+      return;
+    }
+    state.carDrivingActive = true;
+    await wakeLockCtrl.acquire();
+    liveGpsWatcher.start({
+      onLocation: (fix) => {
+        // Real speed read directly when browser provides geolocation speed; otherwise 0 km/h
+        state.carSpeedKmh = 0;
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (p) => {
+              if (p.coords.speed !== null && Number.isFinite(p.coords.speed) && p.coords.speed >= 0) {
+                state.carSpeedKmh = Number((p.coords.speed * 3.6).toFixed(1));
+              }
+            },
+            () => undefined,
+            { enableHighAccuracy: true, maximumAge: 5000, timeout: 5000 },
+          );
+        }
+        if (state.session.companionDeviceId) {
+          void CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+            location_sharing_enabled: true,
+            last_known_location: fix.label,
+            heartbeat: true,
+          })
+            .then(() => refreshAll(true))
+            .catch(() => undefined);
+        }
+        safeBackgroundRender();
+      },
+      onError: (errMsg) => {
+        state.carDrivingActive = false;
+        setBanner('error', errMsg);
+        render();
+      },
+    });
+    setBanner('ok', 'Car Dashboard Mode ON — Screen stays awake & live GPS tracks your car.');
+    render();
+  });
+
+  // v8.0 Consent-Based Live Friend / Caller & Moving-Vehicle Tracker
+  document.getElementById('create-live-trip-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const friendName = (document.getElementById('trip-friend-name') as HTMLInputElement)?.value.trim() ?? '';
+    const tripLabel = (document.getElementById('trip-label-input') as HTMLInputElement)?.value.trim() || 'Live Call / Travel Share';
+    if (!friendName) return;
+    state.busy = true;
+    render();
+    try {
+      const res = await CompanionApi.createLiveTrip(state.session.apiBaseUrl, state.session.accessToken, {
+        friend_name: friendName,
+        trip_label: tripLabel,
+        owner_name: PROFILE_NAME,
+        expires_in_minutes: 180,
+      });
+      state.liveTrips = [res.trip, ...state.liveTrips];
+      const shareUrl = `${window.location.origin}/?track=${encodeURIComponent(res.trip.share_token)}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setBanner('ok', `Live Track Link created & copied! Tap "Send Link on WhatsApp" to send it to ${friendName}.`);
+      } catch {
+        setBanner('ok', `Live Track Link created for ${friendName}! Tap "Send Link on WhatsApp" below.`);
+      }
+    } catch (err) {
+      setBanner('error', err instanceof Error ? err.message : 'Failed to create live tracking link.');
+    } finally {
+      state.busy = false;
+      render();
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-copy-trip-link').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const url = btn.dataset.url ?? '';
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setBanner('ok', 'Copied Live Track Link! Send it to your friend on WhatsApp or SMS.');
+      } catch {
+        setBanner('warn', `Share this link: ${url}`);
+      }
+      render();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-delete-trip').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.tripId;
+      if (!id) return;
+      await CompanionApi.deleteLiveTrip(state.session.apiBaseUrl, state.session.accessToken, id).catch(() => undefined);
+      state.liveTrips = state.liveTrips.filter((t) => t.id !== id);
+      setBanner('ok', 'Live friend tracking session stopped and removed.');
+      render();
+    });
+  });
+
+  // v8.0 Intruder Selfie Alert + SIM/Offline Last-Gasp Recovery Handlers
+  document.getElementById('btn-toggle-intruder-selfie')?.addEventListener('click', () => {
+    state.intruderSelfieEnabled = !state.intruderSelfieEnabled;
+    setBanner(
+      'ok',
+      state.intruderSelfieEnabled
+        ? 'Intruder Selfie Alert ON — front camera snaps a photo automatically if Don\'t-Touch Alarm triggers.'
+        : 'Intruder Selfie Alert turned OFF.',
+    );
+    render();
+  });
+
+  document.getElementById('btn-test-intruder-selfie')?.addEventListener('click', async () => {
+    state.busy = true;
+    render();
+    try {
+      const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+      const shot = await captureIntruderSelfie('Manual Security Camera Test', selfDev?.last_known_location ?? null);
+      state.intruderCaptures = [shot, ...state.intruderCaptures].slice(0, 6);
+      setBanner('ok', 'Intruder Selfie test photo captured cleanly! Scroll down to view or save it.');
+    } catch (err) {
+      setBanner('error', err instanceof Error ? err.message : 'Camera permission required for Intruder Selfie.');
+    } finally {
+      state.busy = false;
+      render();
+    }
+  });
+
+  document.getElementById('btn-clear-intruder-shots')?.addEventListener('click', () => {
+    state.intruderCaptures = [];
+    setBanner('ok', 'Cleared captured intruder photos.');
+    render();
+  });
+
+  document.getElementById('btn-save-last-gasp')?.addEventListener('click', async () => {
+    state.busy = true;
+    render();
+    try {
+      const info = await detectRealDeviceInfo();
+      const loc = await getRealBrowserLocation().catch(() => null);
+      const snap: LastGaspSnapshot = {
+        capturedAt: new Date().toISOString(),
+        reason: 'Manual Offline / SIM Last-Gasp Backup',
+        networkStatus: navigator.onLine ? info.networkStatus : 'Offline',
+        batteryPercent: info.batteryPercent,
+        gpsLabel: loc?.label ?? state.devices.find((d) => d.id === state.session.companionDeviceId)?.last_known_location ?? null,
+      };
+      saveLastGaspSnapshot(snap);
+      state.lastGasp = snap;
+      setBanner('ok', `Last-Gasp recovery snapshot saved (${snap.gpsLabel ?? 'battery & network saved'}).`);
+    } finally {
+      state.busy = false;
+      render();
+    }
   });
 
   // NEW v7.0 Feature: 1-Tap Emergency SOS + Real GPS WhatsApp / Share Broadcast
@@ -3689,12 +4189,29 @@ function render() {
         lng: z.longitude!,
         radiusMeters: z.radiusMeters,
       }));
+    const friendTrips: MapFriendTripOverlay[] = state.liveTrips
+      .filter((t) => t.status === 'sharing' && t.latest_lat !== null && t.latest_lng !== null)
+      .map((t) => ({
+        id: t.id,
+        friendName: t.friend_name,
+        tripLabel: t.trip_label,
+        motionState: t.motion_state,
+        speedKmh: t.latest_speed_kmh,
+        batteryPercent: t.battery_percent,
+        placeNote: t.place_note,
+        lat: t.latest_lat!,
+        lng: t.latest_lng!,
+        updatedAtLabel: fmtTime(t.updated_at),
+        trail: t.trail.map((pt) => ({ lat: pt.lat, lng: pt.lng })),
+      }));
     void mountLiveDeviceMap({
       container: mapEl,
       alertEl: document.getElementById('live-google-map-alert'),
       apiBaseUrl: state.session.apiBaseUrl,
       pins,
       zones,
+      carRoute: state.carRoute,
+      friendTrips,
     });
   }
 }
@@ -3717,31 +4234,51 @@ document.addEventListener('focusout', () => {
   }, 120);
 });
 
-render();
-if (!state.avatarDataUrl) {
-  void idbLoadAvatar().then((saved) => {
-    if (saved && !state.avatarDataUrl) {
-      state.avatarDataUrl = saved;
-      const avatarImg = document.querySelector<HTMLImageElement>('#btn-pick-avatar img');
-      if (avatarImg) {
-        avatarImg.src = saved;
-      } else {
-        safeBackgroundRender();
+// Automatic Last-Gasp Recovery Snapshot when signal drops offline
+window.addEventListener('offline', () => {
+  const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+  const snap: LastGaspSnapshot = {
+    capturedAt: new Date().toISOString(),
+    reason: 'Phone went Offline — Auto Last-Gasp Saved',
+    networkStatus: 'Offline (Signal Lost)',
+    batteryPercent: selfDev?.battery_percent ?? null,
+    gpsLabel: selfDev?.last_known_location ?? null,
+  };
+  saveLastGaspSnapshot(snap);
+  state.lastGasp = snap;
+  safeBackgroundRender();
+});
+
+const publicTrackToken = getFriendTrackTokenFromUrl();
+if (publicTrackToken) {
+  mountFriendConsentShareApp(rootEl, publicTrackToken);
+} else {
+  render();
+  if (!state.avatarDataUrl) {
+    void idbLoadAvatar().then((saved) => {
+      if (saved && !state.avatarDataUrl) {
+        state.avatarDataUrl = saved;
+        const avatarImg = document.querySelector<HTMLImageElement>('#btn-pick-avatar img');
+        if (avatarImg) {
+          avatarImg.src = saved;
+        } else {
+          safeBackgroundRender();
+        }
       }
-    }
-  });
-}
-if (state.session.accessToken) {
-  void refreshAll();
+    });
+  }
+  if (state.session.accessToken) {
+    void refreshAll();
+  }
 }
 
-// v6.2 Real-Time Cross-Device Ring Listener (3s), Live Hardware Heartbeat (25s) & Live Automation Rule Evaluator
+// v8.0 Real-Time Cross-Device Ring Listener (3s), Live Friend Trip Poller (6s) & Hardware Heartbeat (25s)
 const handledIncomingCommands = new Set<string>();
 const lastAutoRuleRunMs = new Map<string, number>();
 let livePollBusy = false;
 
 async function pollLiveIncomingCommands() {
-  if (livePollBusy || !state.session.accessToken || !state.session.companionDeviceId) return;
+  if (publicTrackToken || livePollBusy || !state.session.accessToken || !state.session.companionDeviceId) return;
   livePollBusy = true;
   try {
     const { apiBaseUrl, accessToken, companionDeviceId, deviceSecret } = state.session;
@@ -3821,35 +4358,61 @@ async function pollLiveIncomingCommands() {
   }
 }
 
+async function pollLiveFriendTrips() {
+  if (publicTrackToken || !state.session.accessToken) return;
+  if (state.activeTab !== 'travel' && state.activeTab !== 'home') return;
+  if (state.liveTrips.length === 0) return;
+  try {
+    const res = await CompanionApi.listLiveTrips(state.session.apiBaseUrl, state.session.accessToken);
+    const prevKey = JSON.stringify(state.liveTrips.map((t) => [t.id, t.status, t.updated_at, t.trail.length]));
+    const nextKey = JSON.stringify(res.trips.map((t) => [t.id, t.status, t.updated_at, t.trail.length]));
+    if (prevKey !== nextKey) {
+      state.liveTrips = res.trips;
+      safeBackgroundRender();
+    }
+  } catch {
+    // Ignore transient error
+  }
+}
+
 async function sendLiveHeartbeat() {
-  if (!state.session.accessToken || !state.session.companionDeviceId) return;
+  if (publicTrackToken || !state.session.accessToken || !state.session.companionDeviceId) return;
   try {
     const info = await detectRealDeviceInfo();
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v7.1' : 'Chrome Web v7.1',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v8.0' : 'Chrome Web v8.0',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });
 
-    // Live Automation Evaluator: battery_below_15
+    // Live Automation Evaluator: battery_below_15 + Auto Last-Gasp Save
     if (info.batteryPercent !== null && info.batteryPercent <= 15) {
       const nowMs = Date.now();
+      const locLow = await getRealBrowserLocation().catch(() => null);
+      if (locLow) {
+        const snap: LastGaspSnapshot = {
+          capturedAt: new Date(nowMs).toISOString(),
+          reason: `Low Battery (${info.batteryPercent}%) — Auto Last-Gasp Saved`,
+          networkStatus: info.networkStatus,
+          batteryPercent: info.batteryPercent,
+          gpsLabel: locLow.label,
+        };
+        saveLastGaspSnapshot(snap);
+        state.lastGasp = snap;
+      }
       for (const rule of state.automationRules) {
         if (!rule.enabled || rule.when_trigger !== 'battery_below_15') continue;
         const lastRun = lastAutoRuleRunMs.get(rule.id) ?? 0;
         if (nowMs - lastRun < 300_000) continue; // 5-min cooldown
         lastAutoRuleRunMs.set(rule.id, nowMs);
-        if (rule.then_action === 'save_gps_snapshot' && state.trustedLocationConsent) {
-          const loc = await getRealBrowserLocation().catch(() => null);
-          if (loc) {
-            await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
-              location_sharing_enabled: true,
-              last_known_location: loc.label,
-              heartbeat: true,
-            }).catch(() => undefined);
-          }
+        if (rule.then_action === 'save_gps_snapshot' && state.trustedLocationConsent && locLow) {
+          await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+            location_sharing_enabled: true,
+            last_known_location: locLow.label,
+            heartbeat: true,
+          }).catch(() => undefined);
         }
         void showAppNotification(
           `Automation: ${rule.name}`,
@@ -3868,6 +4431,10 @@ async function sendLiveHeartbeat() {
 window.setInterval(() => {
   void pollLiveIncomingCommands();
 }, 3000);
+
+window.setInterval(() => {
+  void pollLiveFriendTrips();
+}, 6000);
 
 window.setInterval(() => {
   void sendLiveHeartbeat();

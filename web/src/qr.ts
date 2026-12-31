@@ -16,14 +16,15 @@ const CODE_RE = /^[A-Za-z0-9-]{6,24}$/;
 export function encodePairingUri(targetDeviceId: string, pairingCode: string): string {
   const d = encodeURIComponent(targetDeviceId.trim());
   const c = encodeURIComponent(pairingCode.trim().toUpperCase());
-  return `upf://pair?device=${d}&code=${c}`;
+  return `upt://pair?device=${d}&code=${c}`;
 }
 
 export function decodePairingUri(raw: string): PairingQrPayload | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  if (trimmed.toLowerCase().startsWith('upf://pair?')) {
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('upt://pair?') || lower.startsWith('upf://pair?')) {
     const query = trimmed.slice(trimmed.indexOf('?') + 1);
     const params = new URLSearchParams(query);
     return validatePayload(params.get('device'), params.get('code'));

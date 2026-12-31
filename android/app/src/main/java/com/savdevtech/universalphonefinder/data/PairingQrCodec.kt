@@ -27,15 +27,15 @@ object PairingQrCodec {
     fun encode(targetDeviceId: String, pairingCode: String): String {
         val dev = URLEncoder.encode(targetDeviceId.trim(), "UTF-8")
         val code = URLEncoder.encode(pairingCode.trim().uppercase(), "UTF-8")
-        return "upf://pair?device=$dev&code=$code"
+        return "upt://pair?device=$dev&code=$code"
     }
 
     fun decode(raw: String): PairingQrPayload? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
 
-        // 1. Standard URI format: upf://pair?device=...&code=...
-        if (trimmed.startsWith("upf://pair?", ignoreCase = true)) {
+        // 1. Standard URI format: upt://pair?device=...&code=... (also accepts legacy upf://pair?)
+        if (trimmed.startsWith("upt://pair?", ignoreCase = true) || trimmed.startsWith("upf://pair?", ignoreCase = true)) {
             val query = trimmed.substringAfter('?', "")
             val params = mutableMapOf<String, String>()
             query.split('&').forEach { pair ->

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Universal Phone Tracker</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=8.0" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #070b14;
+        --card: #0f172a;
+        --border: rgba(212, 175, 55, 0.28);
+        --gold: #f0cc6e;
+        --cyan: #38bdf8;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+      }
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: radial-gradient(circle at top right, rgba(212, 175, 55, 0.12), transparent 45%), var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+        padding: 32px 18px 64px;
+      }
+      .wrap {
+        max-width: 820px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 32px 28px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .brand img {
+        border-radius: 12px;
+        border: 1px solid var(--border);
+      }
+      h1 { margin: 0; font-size: 26px; color: var(--gold); }
+      h2 { margin-top: 26px; font-size: 18px; color: var(--cyan); }
+      p, li { color: var(--text); font-size: 14.5px; }
+      .muted { color: var(--muted); font-size: 13px; }
+      a { color: var(--gold); }
+      .back {
+        display: inline-block;
+        margin-top: 24px;
+        padding: 10px 16px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #d4af37, #0284c7);
+        color: #fff;
+        text-decoration: none;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="brand">
+        <img src="/icon-192.png?v=8.0" alt="Universal Phone Tracker" width="44" height="44" />
+        <div>
+          <h1>Universal Phone Tracker — Privacy Policy</h1>
+          <div class="muted">Effective Date: December 30, 2026 • Package: com.savdevtech.universalphonetracker</div>
+        </div>
+      </div>
+
+      <p>
+        <strong>Universal Phone Tracker</strong> (operated by SAVDEV-TECH) is designed to help you locate your own
+        devices, navigate in Car &amp; Travel Mode, share live trips with explicit consent from friends or family,
+        and protect your phone against theft. We strictly enforce explicit user consent and transparent controls.
+      </p>
+
+      <h2>1. Zero Ambient Audio Storage</h2>
+      <p>
+        On-device sound detection (Clap, Whistle, and Finger Snap) processes microphone frames strictly in volatile
+        memory on your device while Tracker Mode is actively enabled by you. <strong>Zero audio recordings are ever
+        stored on disk or transmitted to any server.</strong>
+      </p>
+
+      <h2>2. Location Data (Opt-In &amp; Consent-Only)</h2>
+      <ul>
+        <li><strong>Own Devices:</strong> GPS/Network coordinates are captured only when you explicitly tap Locate My Phone, enable Live Auto-Track, start Car Navigation, or trigger Emergency SOS.</li>
+        <li><strong>Live Friend / Caller Trip Sharing:</strong> Friends are never tracked silently or by phone number alone. A friend's live location and travel speed are shared <strong>only</strong> after they open your one-time tracking link and explicitly tap <em>Share My Live Location</em>, and they can tap <em>Stop Sharing</em> at any time.</li>
+        <li><strong>Map Rendering &amp; Routing:</strong> Interactive maps, destination search, and driving routes are powered by Google Maps Platform subject to the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</li>
+      </ul>
+
+      <h2>3. Camera &amp; Anti-Theft Intruder Selfie</h2>
+      <p>
+        The camera permission is used only when you scan a trusted-device pairing QR code, flash the rear torch during
+        an alert, or explicitly arm the optional <strong>Intruder Selfie Alert</strong>. Intruder alert snapshots stay
+        under your account control and can be cleared anytime.
+      </p>
+
+      <h2>4. Device Telemetry, SIM &amp; Offline Recovery</h2>
+      <p>
+        To keep your paired devices reachable worldwide, we store minimal device status metadata (device name, model,
+        battery percentage, network/SIM availability state, and last opt-in GPS pin) in Google Cloud Firestore using
+        TLS encryption in transit.
+      </p>
+
+      <h2>5. Your Rights: Export &amp; Permanent Account Deletion</h2>
+      <p>
+        Inside <strong>Settings → Privacy &amp; Data</strong> (both in the Android app and at
+        <a href="https://universal-phone-tracker.cloud.run">universal-phone-tracker.cloud.run</a>), you can export all
+        stored account data in JSON format or permanently delete your account, devices, trusted links, and activity logs
+        with one tap.
+      </p>
+
+      <h2>6. Contact</h2>
+      <p>
+        Questions or privacy requests? Contact SAVDEV-TECH via the repository support page at
+        <a href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/issues" target="_blank" rel="noopener">GitHub Support</a>.
+      </p>
+
+      <a class="back" href="/">&larr; Open Universal Phone Tracker</a>
+    </div>
+  </body>
+</html>

@@ -153,10 +153,13 @@ fun HomeScreen(
         // Greeting + Device Health + Quick Tracker Hero Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("UNIVERSAL PHONE TRACKER v7.1 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                val simInfo = remember(health) {
+                    com.savdevtech.universalphonefinder.security.SimAndOfflineMonitor.inspect(context)
+                }
+                Text("UNIVERSAL PHONE TRACKER v8.0 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Hey, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${health.networkLabel}",
+                    "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${simInfo.simStateLabel} • ${simInfo.transportLabel}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -190,7 +193,7 @@ fun HomeScreen(
             }
         }
 
-        // v7.1 1-Tap Protection & Worldwide GPS Tracking Card
+        // v8.0 1-Tap Protection, Car Travel & Worldwide GPS Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = if (antiTheft.triggeredReason != null) {
@@ -201,9 +204,9 @@ fun HomeScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "1-TAP PROTECTION & WORLDWIDE TRACKING",
+                    "1-TAP PROTECTION, CAR TRAVEL & WORLDWIDE GPS",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (antiTheft.triggeredReason != null) MaterialTheme.colorScheme.error else FinderCyan,
+                    color = if (antiTheft.triggeredReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
                 if (antiTheft.triggeredReason != null) {
@@ -248,16 +251,14 @@ fun HomeScreen(
                     ) {
                         Text("Locate Worldwide", fontWeight = FontWeight.Bold)
                     }
-                    if (lastGlobalFix != null) {
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(lastGlobalFix!!.googleMapsUrl))
-                                context.startActivity(intent)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Open Maps Pin")
-                        }
+                    OutlinedButton(
+                        onClick = {
+                            val targetUrl = lastGlobalFix?.googleMapsUrl ?: "https://universal-phone-tracker.cloud.run"
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (lastGlobalFix != null) "Open Maps Pin" else "Car & Friend Map")
                     }
                 }
                 Text(

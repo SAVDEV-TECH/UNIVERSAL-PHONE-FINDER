@@ -592,3 +592,82 @@ export class AntiTheftMotionGuard {
   }
 }
 
+export interface IntruderCaptureRecord {
+  id: string;
+  dataUrl: string;
+  reason: string;
+  capturedAt: string;
+  gpsLabel: string | null;
+}
+
+/**
+ * Real Front-Camera Intruder Selfie Capture (v8.0 Anti-Theft).
+ * Grabs a single frame from the user-facing camera and immediately releases the camera stream.
+ */
+export async function captureIntruderSelfie(
+  reason: string,
+  gpsLabel: string | null = null,
+): Promise<IntruderCaptureRecord> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Front camera is unavailable in this browser.');
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+    audio: false,
+  });
+  try {
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+    await video.play();
+    await new Promise((r) => window.setTimeout(r, 250));
+    const w = video.videoWidth || 480;
+    const h = video.videoHeight || 360;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable for camera frame.');
+    ctx.drawImage(video, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    return {
+      id: `intruder-${Date.now()}`,
+      dataUrl,
+      reason,
+      capturedAt: new Date().toISOString(),
+      gpsLabel,
+    };
+  } finally {
+    stream.getTracks().forEach((t) => t.stop());
+  }
+}
+
+export interface LastGaspSnapshot {
+  capturedAt: string;
+  reason: string;
+  networkStatus: string;
+  batteryPercent: number | null;
+  gpsLabel: string | null;
+}
+
+const LAST_GASP_KEY = 'upt_last_gasp_snapshot_v1';
+
+export function readLastGaspSnapshot(): LastGaspSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_GASP_KEY);
+    return raw ? (JSON.parse(raw) as LastGaspSnapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastGaspSnapshot(snap: LastGaspSnapshot): void {
+  try {
+    window.localStorage.setItem(LAST_GASP_KEY, JSON.stringify(snap));
+  } catch {
+    // Storage quota exceeded
+  }
+}
+
+

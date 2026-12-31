@@ -20,39 +20,41 @@ val FinderAlertRed = Color(0xFFF43F5E)
 val FinderAmber = Color(0xFFFBBF24)
 val FinderSky = Color(0xFF38BDF8)
 
+val FinderGold = Color(0xFFE8C367)
+
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0284C7),
+    primary = Color(0xFFB58922),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0F2FE),
-    onPrimaryContainer = Color(0xFF0C4A6E),
-    secondary = Color(0xFF6D28D9),
+    primaryContainer = Color(0xFFFAF1D7),
+    onPrimaryContainer = Color(0xFF4A3505),
+    secondary = Color(0xFF0284C7),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEDE9FE),
-    onSecondaryContainer = Color(0xFF2E1065),
+    secondaryContainer = Color(0xFFE0F2FE),
+    onSecondaryContainer = Color(0xFF0C4A6E),
     tertiary = Color(0xFF047857),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFD1FAE5),
     onTertiaryContainer = Color(0xFF064E3B),
     error = Color(0xFFE11D48),
     onError = Color.White,
-    background = Color(0xFFF4F7FB),
+    background = Color(0xFFF7F6F2),
     onBackground = Color(0xFF0B1324),
     surface = Color.White,
     onSurface = Color(0xFF0B1324),
-    surfaceVariant = Color(0xFFE8EFF7),
+    surfaceVariant = Color(0xFFF1ECE0),
     onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1)
+    outline = Color(0xFFD6CAAE)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF38BDF8),
-    onPrimary = Color(0xFF04131E),
-    primaryContainer = Color(0xFF0E2A42),
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = Color(0xFFA78BFA),
-    onSecondary = Color(0xFF1A0D38),
-    secondaryContainer = Color(0xFF231A42),
-    onSecondaryContainer = Color(0xFFEDE9FE),
+    primary = Color(0xFFE8C367),
+    onPrimary = Color(0xFF1A1202),
+    primaryContainer = Color(0xFF33270B),
+    onPrimaryContainer = Color(0xFFFEF0C7),
+    secondary = Color(0xFF38BDF8),
+    onSecondary = Color(0xFF04131E),
+    secondaryContainer = Color(0xFF0E2A42),
+    onSecondaryContainer = Color(0xFFE0F2FE),
     tertiary = Color(0xFF34D399),
     onTertiary = Color(0xFF052E16),
     error = Color(0xFFFB7185),
@@ -61,9 +63,9 @@ private val DarkColors = darkColorScheme(
     onBackground = Color(0xFFF8FAFC),
     surface = Color(0xFF0F172A),
     onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF162136),
+    surfaceVariant = Color(0xFF151F35),
     onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF26334A)
+    outline = Color(0xFF3A3422)
 )
 
 @Composable

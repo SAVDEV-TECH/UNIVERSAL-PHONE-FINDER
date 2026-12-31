@@ -13,12 +13,16 @@ class PairingQrCodecTest {
         val code = "K7M4-Q9P2"
         val encoded = PairingQrCodec.encode(uuid, code)
 
-        assertEquals("upf://pair?device=$uuid&code=$code", encoded)
+        assertEquals("upt://pair?device=$uuid&code=$code", encoded)
 
         val decoded = PairingQrCodec.decode(encoded)
         assertNotNull(decoded)
         assertEquals(uuid, decoded!!.targetDeviceId)
         assertEquals(code, decoded.pairingCode)
+
+        val legacyDecoded = PairingQrCodec.decode("upf://pair?device=$uuid&code=$code")
+        assertNotNull(legacyDecoded)
+        assertEquals(uuid, legacyDecoded!!.targetDeviceId)
     }
 
     @Test
