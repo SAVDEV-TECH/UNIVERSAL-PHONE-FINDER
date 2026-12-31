@@ -90,10 +90,27 @@ export class CompanionApiError extends Error {
   }
 }
 
+let authRefreshHandler: (() => Promise<string | null>) | null = null;
+let inFlightRefresh: Promise<string | null> | null = null;
+
+export function setAuthRefreshHandler(handler: () => Promise<string | null>): void {
+  authRefreshHandler = handler;
+}
+
+async function runDeduplicatedRefresh(): Promise<string | null> {
+  if (!authRefreshHandler) return null;
+  if (!inFlightRefresh) {
+    inFlightRefresh = authRefreshHandler().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
 async function apiJson<T>(
   baseUrl: string,
   path: string,
-  options: { method?: string; token?: string; body?: unknown } = {},
+  options: { method?: string; token?: string; body?: unknown; _retried?: boolean } = {},
 ): Promise<T> {
   const cleanBase = baseUrl.trim().replace(/\/+$/, '');
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -105,6 +122,14 @@ async function apiJson<T>(
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
+
+  if (res.status === 401 && options.token && !options._retried && !path.startsWith('/v1/auth/')) {
+    const freshToken = await runDeduplicatedRefresh();
+    if (freshToken) {
+      return apiJson<T>(baseUrl, path, { ...options, token: freshToken, _retried: true });
+    }
+    throw new CompanionApiError(401, 'Session refreshed — please sign in once to continue.');
+  }
 
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -119,6 +144,12 @@ export const CompanionApi = {
     apiJson<AuthResponse>(baseUrl, '/v1/auth/register', {
       method: 'POST',
       body: { email_or_phone, password },
+    }),
+
+  refresh: (baseUrl: string, refresh_token: string) =>
+    apiJson<AuthResponse>(baseUrl, '/v1/auth/refresh', {
+      method: 'POST',
+      body: { refresh_token },
     }),
 
   login: (baseUrl: string, email_or_phone: string, password: string) =>

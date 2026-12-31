@@ -20,7 +20,7 @@
     </div>
     <script>window.process = { env: { NODE_ENV: 'production' } };</script>
     <script type="importmap">{ "imports": { "@googlemaps/js-api-loader": "/vendor/js-api-loader/index.js" } }</script>
-    <script type="module" src="./app.js?v=8.1.1"></script>
+    <script type="module" src="./app.js?v=8.1.2"></script>
     <script>
       if ('serviceWorker' in navigator) {
         let reloadedForSw = false;
@@ -30,7 +30,7 @@
           window.location.reload();
         });
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js?v=8.1.1', { updateViaCache: 'none' }).catch(() => {});
+          navigator.serviceWorker.register('/sw.js?v=8.1.2', { updateViaCache: 'none' }).catch(() => {});
         });
       }
     </script>

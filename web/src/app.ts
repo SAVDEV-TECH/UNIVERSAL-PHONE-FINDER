@@ -1,5 +1,7 @@
 import {
   CompanionApi,
+  CompanionApiError,
+  setAuthRefreshHandler,
   type AlarmOptions,
   type CloudAutomationRule,
   type CloudTrustedPerson,
@@ -71,6 +73,7 @@ interface StoredSession {
   apiBaseUrl: string;
   email: string;
   accessToken: string;
+  refreshToken?: string;
   companionDeviceId: string;
   deviceSecret?: string;
 }
@@ -328,7 +331,9 @@ function loadSession(): StoredSession {
         apiBaseUrl: parsed.apiBaseUrl || defaultApiBaseUrl(),
         email: parsed.email || '',
         accessToken: parsed.accessToken || '',
+        refreshToken: parsed.refreshToken || '',
         companionDeviceId: parsed.companionDeviceId || '',
+        deviceSecret: parsed.deviceSecret || undefined,
       };
     }
   } catch {
@@ -338,6 +343,7 @@ function loadSession(): StoredSession {
     apiBaseUrl: defaultApiBaseUrl(),
     email: '',
     accessToken: '',
+    refreshToken: '',
     companionDeviceId: '',
   };
 }
@@ -636,6 +642,34 @@ async function quickPairOwnDevice(targetId: string) {
   }
 }
 
+setAuthRefreshHandler(async () => {
+  const { apiBaseUrl, refreshToken } = state.session;
+  if (refreshToken) {
+    try {
+      const refreshed = await CompanionApi.refresh(apiBaseUrl, refreshToken);
+      state.session = {
+        ...state.session,
+        accessToken: refreshed.access_token,
+        refreshToken: refreshed.refresh_token,
+      };
+      saveSession(state.session);
+      return refreshed.access_token;
+    } catch {
+      // Refresh token also expired or invalidated; fall through to clean sign-in prompt
+    }
+  }
+  state.session = {
+    ...state.session,
+    accessToken: '',
+    refreshToken: '',
+  };
+  saveSession(state.session);
+  state.busy = false;
+  setBanner('warn', 'Your previous session expired — sign in once below and you will stay signed in automatically.');
+  render();
+  return null;
+});
+
 async function refreshAll(silent = false) {
   if (!state.session.accessToken) return;
   if (!silent) {
@@ -670,7 +704,7 @@ async function refreshAll(silent = false) {
       state.avatarDataUrl = profRes.avatar_data_url;
       void persistAvatarLocally(profRes.avatar_data_url);
     } else if (state.avatarDataUrl) {
-      void CompanionApi.saveProfile(apiBaseUrl, accessToken, {
+      void CompanionApi.saveProfile(apiBaseUrl, state.session.accessToken, {
         display_name: PROFILE_NAME,
         avatar_data_url: state.avatarDataUrl,
       }).catch(() => undefined);
@@ -687,7 +721,7 @@ async function refreshAll(silent = false) {
 
     if (!state.session.companionDeviceId && !silent) {
       await ensureCurrentDeviceRegistered();
-      const updatedDevs = await CompanionApi.listDevices(apiBaseUrl, accessToken);
+      const updatedDevs = await CompanionApi.listDevices(apiBaseUrl, state.session.accessToken);
       state.devices = updatedDevs.devices;
     }
 
@@ -699,7 +733,8 @@ async function refreshAll(silent = false) {
       state.lostModeDraft.deviceId = nonSelf.id;
     }
   } catch (err) {
-    if (!silent) {
+    const isAuthReset = err instanceof CompanionApiError && err.status === 401;
+    if (!silent && !isAuthReset) {
       setBanner('error', err instanceof Error ? err.message : 'Failed to sync companion data');
     }
   } finally {
@@ -2792,6 +2827,7 @@ function attachHandlers() {
         apiBaseUrl: apiUrl,
         email: res.user.email_or_phone,
         accessToken: res.access_token,
+        refreshToken: res.refresh_token,
       };
       saveSession(state.session);
       setBanner('ok', isRegister ? 'Account created and signed in.' : 'Signed in.');
