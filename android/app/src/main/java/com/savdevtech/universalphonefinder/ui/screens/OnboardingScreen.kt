@@ -121,7 +121,7 @@ fun OnboardingScreen(
                 when (step) {
                     1 -> {
                         Icon(Icons.Default.PhonelinkLock, contentDescription = null, tint = FinderCyan)
-                        Text("Welcome to Universal Phone Tracker v8.1", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Welcome to Universal Phone Tracker v8.2", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(
                             "Find misplaced Android phones instantly with 100% on-device sound detection (Clap, Whistle, Finger Snap) and secure remote ringing across all your trusted devices.",
                             style = MaterialTheme.typography.bodyMedium

@@ -24,22 +24,27 @@ import {
 import { DEFAULT_LEMATINHO_AVATAR } from './defaultAvatar.js';
 import {
   AntiTheftMotionGuard,
+  buildWhatsAppAlertUrl,
   captureIntruderSelfie,
   detectRealDeviceInfo,
   getRealBrowserLocation,
   haversineMeters,
   LiveGpsWatcher,
+  loadSafetyPrefs,
   parseLatLng,
+  playSpeedWarningChime,
   PwaInstallController,
   readLastGaspSnapshot,
   RealAlarmPlayer,
   RealMicClapDetector,
   requestAppNotificationPermission,
   saveLastGaspSnapshot,
+  saveSafetyPrefs,
   ScreenWakeLockController,
   showAppNotification,
   type IntruderCaptureRecord,
   type LastGaspSnapshot,
+  type SafetyPrefs,
 } from './deviceRuntime.js';
 import {
   buildGoogleMapsDirectionsLink,
@@ -165,6 +170,14 @@ interface AppState {
   } | null;
   carSpeedKmh: number | null;
   carDrivingActive: boolean;
+  carOverspeedAlert: boolean;
+  safetyPrefs: SafetyPrefs;
+  lowBatteryBanner: {
+    batteryPercent: number;
+    gpsLabel: string;
+    waUrl: string;
+    triggeredAt: string;
+  } | null;
   intruderSelfieEnabled: boolean;
   intruderCaptures: IntruderCaptureRecord[];
   lastGasp: LastGaspSnapshot | null;
@@ -454,6 +467,9 @@ const state: AppState = {
   carEmbed: null,
   carSpeedKmh: null,
   carDrivingActive: false,
+  carOverspeedAlert: false,
+  safetyPrefs: loadSafetyPrefs(),
+  lowBatteryBanner: null,
   intruderSelfieEnabled: true,
   intruderCaptures: [],
   lastGasp: readLastGaspSnapshot(),
@@ -761,7 +777,7 @@ function deviceLabelById(id: string): string {
 
 // Flagship Universal Phone Tracker App Icon (Executive Gold Globe + Precision GPS Pin)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=8.1" alt="Universal Phone Tracker" width="40" height="40" />
+  <img class="brand-mark" src="./icon-192.png?v=8.2" alt="Universal Phone Tracker" width="40" height="40" />
 `;
 
 const BRAND_LOCKUP = `
@@ -769,7 +785,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v8.1</span>
+      <span class="brand-ver">v8.2</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -808,7 +824,7 @@ function renderChromeInstallGuideCard(): string {
               ? '<button type="button" class="btn btn-install-pwa">Install Chrome App Now (1 Tap)</button>'
               : '<button type="button" class="btn btn-install-pwa">Check Chrome Install Prompt</button>'
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.1.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v8.1)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.2.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v8.2)</a>
         <a class="btn btn-secondary" href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
       </div>
     </div>
@@ -1251,11 +1267,27 @@ function renderHomeGreetingAndConnections(): string {
             ? `<button type="button" class="btn btn-install-pwa">Install App on Phone</button>`
             : `<span class="status-pill online">App Installed (Auto-Updates)</span>`
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.1.0-android.apk" target="_blank" rel="noopener">Android APK (v8.1)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.2.0-android.apk" target="_blank" rel="noopener">Android APK (v8.2)</a>
         <a class="btn btn-secondary" href="/download" target="_blank" rel="noopener">Free Download Page</a>
         <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
     </div>
+
+    ${
+      state.lowBatteryBanner
+        ? `
+          <div class="banner error" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-width:2px;">
+            <div>
+              <strong>LOW BATTERY ALERT (${state.lowBatteryBanner.batteryPercent}%)!</strong> — Last GPS saved (${escapeHtml(state.lowBatteryBanner.gpsLabel)}). Tap to send your location on WhatsApp before your phone dies.
+            </div>
+            <div class="row" style="gap:8px;">
+              <a class="btn" href="${escapeHtml(state.lowBatteryBanner.waUrl)}" target="_blank" rel="noopener noreferrer">Send Location on WhatsApp</a>
+              <button type="button" id="btn-dismiss-lowbat" class="btn btn-secondary">Dismiss</button>
+            </div>
+          </div>
+        `
+        : ''
+    }
 
     ${
       antiTheftGuard.triggeredReason
@@ -1270,18 +1302,24 @@ function renderHomeGreetingAndConnections(): string {
         : ''
     }
 
-    <!-- Super-Easy 6-Tile Native-App Action Pad (Executive Gold Edition) -->
+    <!-- Super-Easy Native-App Action Pad (Executive Gold Edition v8.2) -->
     <div class="easy-action-grid">
       <button type="button" class="easy-tile tile-gold nav-jump" data-jump="travel">
         <span class="easy-tile-icon" aria-hidden="true">🚗</span>
         <strong>Car &amp; Travel GPS</strong>
-        <span class="muted">Search any place, get driving route &amp; live car speed</span>
+        <span class="muted">Driving routes, live car speed &amp; speed limit alert</span>
       </button>
 
       <button type="button" class="easy-tile tile-gold nav-jump" data-jump="travel">
         <span class="easy-tile-icon" aria-hidden="true">📞</span>
         <strong>Track Friend / Caller</strong>
         <span class="muted">${activeFriendsCount > 0 ? `${activeFriendsCount} friend(s) sharing live now` : 'Locate friends in car, hotel or office via 1-tap link'}</span>
+      </button>
+
+      <button type="button" class="easy-tile tile-emerald btn-safe-arrival" ${state.busy ? 'disabled' : ''}>
+        <span class="easy-tile-icon" aria-hidden="true">✅</span>
+        <strong>Safe Arrival Check-In</strong>
+        <span class="muted">${state.safetyPrefs.lastSafeCheckInAt ? `Last sent ${escapeHtml(fmtTime(state.safetyPrefs.lastSafeCheckInAt))}` : '1-tap "I arrived safely" + GPS on WhatsApp'}</span>
       </button>
 
       <button type="button" class="easy-tile tile-cyan btn-share-gps" ${!state.session.companionDeviceId || state.busy ? 'disabled' : ''}>
@@ -2010,27 +2048,50 @@ function renderTravelAndFriendsTab(): string {
       <div class="card-eyebrow" style="color:var(--gold);">WORLDWIDE CAR NAVIGATION &amp; LIVE FRIEND MAP</div>
       <div class="card-title-row">
         <h3 class="card-title">Live Google Map — Routes, Moving Vehicles &amp; Phones</h3>
-        <button type="button" id="btn-toggle-car-drive" class="btn ${state.carDrivingActive ? 'btn-danger' : ''}">
-          ${state.carDrivingActive ? 'Stop Car Dashboard Mode' : 'Start Car Dashboard Mode'}
-        </button>
+        <div class="row" style="gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-safe-arrival" ${state.busy ? 'disabled' : ''}>✅ Safe Arrival Check-In</button>
+          <button type="button" id="btn-toggle-car-drive" class="btn ${state.carDrivingActive ? 'btn-danger' : ''}">
+            ${state.carDrivingActive ? 'Stop Car Dashboard Mode' : 'Start Car Dashboard Mode'}
+          </button>
+        </div>
       </div>
+      ${
+        state.carOverspeedAlert && state.safetyPrefs.carSpeedLimitKmh > 0
+          ? `
+            <div class="banner error" role="alert" style="margin-bottom:10px;border-width:2px;font-weight:700;">
+              ⚠️ SPEED LIMIT ALERT! Current speed ${Math.round(state.carSpeedKmh ?? 0)} km/h exceeds your ${state.safetyPrefs.carSpeedLimitKmh} km/h limit — please slow down safely!
+            </div>
+          `
+          : ''
+      }
       <div class="car-hud-strip">
         <div class="car-hud-box">
           <div class="hud-label">CAR SPEED</div>
-          <div class="hud-val">${state.carSpeedKmh !== null ? `${Math.round(state.carSpeedKmh)} km/h` : state.carDrivingActive ? '0 km/h' : 'Standby'}</div>
+          <div class="hud-val" style="${state.carOverspeedAlert ? 'color:#f43f5e;' : ''}">${state.carSpeedKmh !== null ? `${Math.round(state.carSpeedKmh)} km/h` : state.carDrivingActive ? '0 km/h' : 'Standby'}</div>
         </div>
         <div class="car-hud-box">
-          <div class="hud-label">ROUTE DISTANCE</div>
-          <div class="hud-val">${state.carRoute ? escapeHtml(state.carRoute.distanceLabel) : 'No route'}</div>
+          <div class="hud-label">SPEED LIMIT ALERT</div>
+          <div class="hud-val">${state.safetyPrefs.carSpeedLimitKmh > 0 ? `${state.safetyPrefs.carSpeedLimitKmh} km/h` : 'Off'}</div>
         </div>
         <div class="car-hud-box">
-          <div class="hud-label">ESTIMATED TIME</div>
-          <div class="hud-val">${state.carRoute ? escapeHtml(state.carRoute.durationLabel) : '—'}</div>
+          <div class="hud-label">ROUTE / ETA</div>
+          <div class="hud-val">${state.carRoute ? `${escapeHtml(state.carRoute.distanceLabel)} (${escapeHtml(state.carRoute.durationLabel)})` : state.carEmbed ? 'Live Embed' : 'Ready'}</div>
         </div>
         <div class="car-hud-box">
           <div class="hud-label">SCREEN AWAKE</div>
           <div class="hud-val">${wakeLockCtrl.active ? 'ON (Car Ready)' : 'Auto'}</div>
         </div>
+      </div>
+      <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;align-items:center;">
+        <label for="car-speed-limit-select" class="muted" style="font-size:12.5px;font-weight:600;">Car Speed Alert Limit:</label>
+        <select id="car-speed-limit-select" style="width:auto;min-width:130px;">
+          <option value="0" ${state.safetyPrefs.carSpeedLimitKmh === 0 ? 'selected' : ''}>Off</option>
+          <option value="60" ${state.safetyPrefs.carSpeedLimitKmh === 60 ? 'selected' : ''}>60 km/h (City)</option>
+          <option value="80" ${state.safetyPrefs.carSpeedLimitKmh === 80 ? 'selected' : ''}>80 km/h (Main Road)</option>
+          <option value="100" ${state.safetyPrefs.carSpeedLimitKmh === 100 ? 'selected' : ''}>100 km/h (Highway)</option>
+          <option value="120" ${state.safetyPrefs.carSpeedLimitKmh === 120 ? 'selected' : ''}>120 km/h (Expressway)</option>
+        </select>
+        <button type="button" id="btn-test-speed-chime" class="btn btn-secondary" style="padding:7px 12px;font-size:12.5px;">Test Speed Chime</button>
       </div>
       <div id="live-google-map-alert" role="alert" class="banner error" style="display:none;margin-bottom:10px;"></div>
       <div id="live-google-map" class="live-google-map" style="height:360px;border-radius:14px;overflow:hidden;"></div>
@@ -2142,9 +2203,33 @@ function renderIntruderAndOfflineCard(): string {
           .join('');
 
   return `
-    <!-- v8.0 Intruder Selfie Alert + SIM/Offline Last-Gasp Recovery Helper -->
+    <!-- v8.2 Low-Battery Auto-WhatsApp Alert (<= 15%) -->
     <div class="panel-card glow-cyan">
-      <div class="card-eyebrow" style="color:var(--gold);">ANTI-THEFT EVIDENCE &amp; OFFLINE RECOVERY (v8.0)</div>
+      <div class="card-eyebrow" style="color:var(--gold);">LOW-BATTERY AUTO-WHATSAPP ALERT (v8.2)</div>
+      <div class="card-title-row">
+        <h3 class="card-title">Send Your Last GPS Before Your Phone Dies (&le; 15%)</h3>
+        <span class="status-pill ${state.safetyPrefs.lowBatteryWhatsAppEnabled ? 'online' : 'failed'}">${state.safetyPrefs.lowBatteryWhatsAppEnabled ? 'Auto-Alert ON' : 'OFF'}</span>
+      </div>
+      <p class="muted" style="margin:6px 0 12px;font-size:13px;">
+        When your battery drops to <strong>15% or lower</strong> (not charging), Universal Phone Tracker saves your real GPS pin and pops up a 1-tap WhatsApp alert ready to send to your family or trusted contact before your phone switches off.
+      </p>
+      <form id="lowbat-phone-form" class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <input id="lowbat-contact-input" type="tel" value="${escapeHtml(state.safetyPrefs.lowBatteryContactPhone)}" placeholder="Emergency WhatsApp number (e.g. +2348012345678 — or leave blank)" style="flex:1;min-width:220px;" />
+        <button type="submit" class="btn btn-secondary">Save Number</button>
+      </form>
+      <div class="row" style="flex-wrap:wrap;gap:8px;">
+        <button type="button" id="btn-toggle-lowbat-wa" class="btn ${state.safetyPrefs.lowBatteryWhatsAppEnabled ? '' : 'btn-secondary'}">
+          Low-Battery Alert (&le; 15%): ${state.safetyPrefs.lowBatteryWhatsAppEnabled ? 'ON' : 'OFF'}
+        </button>
+        <button type="button" id="btn-send-lowbat-wa" class="btn btn-secondary" ${state.busy ? 'disabled' : ''}>
+          💬 Send / Test Low-Battery WhatsApp Now
+        </button>
+      </div>
+    </div>
+
+    <!-- v8.2 Intruder Selfie Alert + SIM/Offline Last-Gasp Recovery Helper -->
+    <div class="panel-card glow-cyan">
+      <div class="card-eyebrow" style="color:var(--gold);">ANTI-THEFT EVIDENCE &amp; OFFLINE RECOVERY (v8.2)</div>
       <div class="card-title-row">
         <h3 class="card-title">Intruder Selfie Alert &amp; SIM / Offline Last-Gasp Helper</h3>
         <span class="status-pill ${navigator.onLine ? 'online' : 'failed'}">${navigator.onLine ? 'Network Online' : 'Offline Mode'}</span>
@@ -3077,13 +3162,179 @@ function attachHandlers() {
     render();
   });
 
-  // v8.0 Car Dashboard Mode (Live GPS Speedometer + Screen Wake Lock + Cloud Pin)
+  // v8.2 Car Dashboard Mode (Live GPS Speedometer + Speed Limit Chime + Screen Wake Lock + Cloud Pin)
+  let lastSpeedChimeMs = 0;
+  const evaluateOverspeed = (speedKmh: number) => {
+    const limit = state.safetyPrefs.carSpeedLimitKmh;
+    if (limit > 0 && speedKmh > limit) {
+      state.carOverspeedAlert = true;
+      const nowMs = Date.now();
+      if (nowMs - lastSpeedChimeMs >= 10_000) {
+        lastSpeedChimeMs = nowMs;
+        playSpeedWarningChime(speedKmh, limit);
+        void showAppNotification(
+          'Universal Phone Tracker — Speed Alert!',
+          `Current speed ${Math.round(speedKmh)} km/h exceeds your ${limit} km/h limit.`,
+        );
+      }
+    } else {
+      state.carOverspeedAlert = false;
+    }
+  };
+
+  document.getElementById('car-speed-limit-select')?.addEventListener('change', (e) => {
+    const val = Number((e.target as HTMLSelectElement).value);
+    state.safetyPrefs = {
+      ...state.safetyPrefs,
+      carSpeedLimitKmh: Number.isFinite(val) ? val : 0,
+    };
+    saveSafetyPrefs(state.safetyPrefs);
+    if (state.carSpeedKmh !== null) {
+      evaluateOverspeed(state.carSpeedKmh);
+    } else {
+      state.carOverspeedAlert = false;
+    }
+    setBanner(
+      'ok',
+      state.safetyPrefs.carSpeedLimitKmh > 0
+        ? `Car Speed Limit Alert set to ${state.safetyPrefs.carSpeedLimitKmh} km/h.`
+        : 'Car Speed Limit Alert turned off.',
+    );
+    render();
+  });
+
+  document.getElementById('btn-test-speed-chime')?.addEventListener('click', () => {
+    const limit = state.safetyPrefs.carSpeedLimitKmh > 0 ? state.safetyPrefs.carSpeedLimitKmh : 100;
+    playSpeedWarningChime(limit + 12, limit);
+    setBanner('warn', `Speed alert chime tested (limit ${limit} km/h).`);
+    render();
+  });
+
+  // v8.2 1-Tap Safe Arrival Check-In (Real GPS + WhatsApp / Share)
+  document.querySelectorAll<HTMLButtonElement>('.btn-safe-arrival').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      state.busy = true;
+      render();
+      try {
+        let gpsCoords: { lat: number; lng: number } | null = null;
+        let gpsLabel = '';
+        try {
+          const loc = await getRealBrowserLocation();
+          gpsCoords = { lat: loc.lat, lng: loc.lng };
+          gpsLabel = loc.label;
+          if (state.session.companionDeviceId) {
+            void CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+              location_sharing_enabled: true,
+              last_known_location: loc.label,
+              heartbeat: true,
+            }).catch(() => undefined);
+          }
+        } catch {
+          const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+          gpsCoords = selfDev ? parseLatLng(selfDev.last_known_location) : null;
+          gpsLabel = selfDev?.last_known_location ?? '';
+        }
+
+        const nowIso = new Date().toISOString();
+        state.safetyPrefs = { ...state.safetyPrefs, lastSafeCheckInAt: nowIso };
+        saveSafetyPrefs(state.safetyPrefs);
+
+        const mapsLink = gpsCoords
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${gpsCoords.lat},${gpsCoords.lng}`)}`
+          : window.location.origin;
+        const placePart = state.carSearchQuery.trim() ? ` at ${state.carSearchQuery.trim()}` : '';
+        const msg = gpsCoords
+          ? `Hi! This is ${PROFILE_NAME} — I just arrived safely${placePart}. My live GPS location: ${mapsLink}`
+          : `Hi! This is ${PROFILE_NAME} — I just arrived safely${placePart}. (Sent from Universal Phone Tracker)`;
+        const phone = state.safetyPrefs.lowBatteryContactPhone || state.lostModeDraft.ownerPhone || '';
+        const waUrl = buildWhatsAppAlertUrl(phone, msg);
+
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        setBanner(
+          'ok',
+          gpsLabel
+            ? `Safe Arrival Check-In ready on WhatsApp (${gpsLabel}).`
+            : 'Safe Arrival Check-In opened on WhatsApp! (Allow GPS to include your live map pin.)',
+        );
+      } catch (err) {
+        setBanner('error', err instanceof Error ? err.message : 'Could not prepare Safe Arrival Check-In.');
+      } finally {
+        state.busy = false;
+        render();
+      }
+    });
+  });
+
+  // v8.2 Low-Battery Auto-WhatsApp Alert Controls
+  document.getElementById('btn-toggle-lowbat-wa')?.addEventListener('click', () => {
+    state.safetyPrefs = {
+      ...state.safetyPrefs,
+      lowBatteryWhatsAppEnabled: !state.safetyPrefs.lowBatteryWhatsAppEnabled,
+    };
+    saveSafetyPrefs(state.safetyPrefs);
+    setBanner(
+      'ok',
+      state.safetyPrefs.lowBatteryWhatsAppEnabled
+        ? 'Low-Battery Auto-WhatsApp Alert (<= 15%) is now ON.'
+        : 'Low-Battery Auto-WhatsApp Alert turned OFF.',
+    );
+    render();
+  });
+
+  document.getElementById('lowbat-phone-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('lowbat-contact-input') as HTMLInputElement | null;
+    const phone = input?.value.trim() ?? '';
+    state.safetyPrefs = { ...state.safetyPrefs, lowBatteryContactPhone: phone };
+    saveSafetyPrefs(state.safetyPrefs);
+    setBanner('ok', phone ? `Emergency WhatsApp contact saved (${phone}).` : 'Emergency WhatsApp number cleared (you can pick any contact in WhatsApp).');
+    render();
+  });
+
+  document.getElementById('btn-send-lowbat-wa')?.addEventListener('click', async () => {
+    state.busy = true;
+    render();
+    try {
+      const info = await detectRealDeviceInfo();
+      let gpsCoords: { lat: number; lng: number } | null = null;
+      let gpsLabel = 'Location unavailable';
+      try {
+        const loc = await getRealBrowserLocation();
+        gpsCoords = { lat: loc.lat, lng: loc.lng };
+        gpsLabel = loc.label;
+      } catch {
+        const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+        gpsCoords = selfDev ? parseLatLng(selfDev.last_known_location) : null;
+        if (selfDev?.last_known_location) gpsLabel = selfDev.last_known_location;
+      }
+      const batLabel = info.batteryPercent !== null ? `${info.batteryPercent}%` : 'Low';
+      const mapsLink = gpsCoords
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${gpsCoords.lat},${gpsCoords.lng}`)}`
+        : window.location.origin;
+      const msg = `⚠️ Low-Battery Alert from ${PROFILE_NAME} (Universal Phone Tracker): My phone battery is at ${batLabel}. Last known GPS location: ${mapsLink}`;
+      const waUrl = buildWhatsAppAlertUrl(state.safetyPrefs.lowBatteryContactPhone || state.lostModeDraft.ownerPhone || '', msg);
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      setBanner('ok', `Low-Battery WhatsApp alert prepared (Battery: ${batLabel} • ${gpsLabel}).`);
+    } catch (err) {
+      setBanner('error', err instanceof Error ? err.message : 'Unable to prepare Low-Battery WhatsApp alert.');
+    } finally {
+      state.busy = false;
+      render();
+    }
+  });
+
+  document.getElementById('btn-dismiss-lowbat')?.addEventListener('click', () => {
+    state.lowBatteryBanner = null;
+    render();
+  });
+
   document.getElementById('btn-toggle-car-drive')?.addEventListener('click', async () => {
     if (state.carDrivingActive) {
       liveGpsWatcher.stop();
       await wakeLockCtrl.release();
       state.carDrivingActive = false;
       state.carSpeedKmh = null;
+      state.carOverspeedAlert = false;
       setBanner('ok', 'Car Dashboard Mode stopped.');
       render();
       return;
@@ -3098,7 +3349,10 @@ function attachHandlers() {
           navigator.geolocation.getCurrentPosition(
             (p) => {
               if (p.coords.speed !== null && Number.isFinite(p.coords.speed) && p.coords.speed >= 0) {
-                state.carSpeedKmh = Number((p.coords.speed * 3.6).toFixed(1));
+                const kmh = Number((p.coords.speed * 3.6).toFixed(1));
+                state.carSpeedKmh = kmh;
+                evaluateOverspeed(kmh);
+                safeBackgroundRender();
               }
             },
             () => undefined,
@@ -3118,6 +3372,7 @@ function attachHandlers() {
       },
       onError: (errMsg) => {
         state.carDrivingActive = false;
+        state.carOverspeedAlert = false;
         setBanner('error', errMsg);
         render();
       },
@@ -4539,12 +4794,12 @@ async function sendLiveHeartbeat() {
     await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
       battery_percent: info.batteryPercent,
       network_status: info.charging ? `${info.networkStatus} (Charging)` : info.networkStatus,
-      app_install_status: info.isStandalonePwa ? 'Chrome App v8.1' : 'Chrome Web v8.1',
+      app_install_status: info.isStandalonePwa ? 'Chrome App v8.2' : 'Chrome Web v8.2',
       push_token_ref: `web-live-${state.session.companionDeviceId}`,
       heartbeat: true,
     });
 
-    // Live Automation Evaluator: battery_below_15 + Auto Last-Gasp Save
+    // Live Automation Evaluator: battery_below_15 + Auto Last-Gasp Save + Low-Battery Auto-WhatsApp Alert
     if (info.batteryPercent !== null && info.batteryPercent <= 15) {
       const nowMs = Date.now();
       const locLow = await getRealBrowserLocation().catch(() => null);
@@ -4558,6 +4813,35 @@ async function sendLiveHeartbeat() {
         };
         saveLastGaspSnapshot(snap);
         state.lastGasp = snap;
+      }
+      if (!info.charging && state.safetyPrefs.lowBatteryWhatsAppEnabled) {
+        const selfDev = state.devices.find((d) => d.id === state.session.companionDeviceId);
+        const fallbackCoords = selfDev ? parseLatLng(selfDev.last_known_location) : null;
+        const coords = locLow ? { lat: locLow.lat, lng: locLow.lng } : fallbackCoords;
+        const gpsLabel = locLow?.label ?? selfDev?.last_known_location ?? 'Last GPS unavailable';
+        const mapsLink = coords
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`
+          : window.location.origin;
+        const msg = `⚠️ Low-Battery Alert from ${PROFILE_NAME} (Universal Phone Tracker): My phone battery is at ${info.batteryPercent}% and about to switch off. Last GPS location: ${mapsLink}`;
+        const waUrl = buildWhatsAppAlertUrl(
+          state.safetyPrefs.lowBatteryContactPhone || state.lostModeDraft.ownerPhone || '',
+          msg,
+        );
+        const lastAlertMs = lastAutoRuleRunMs.get('low-battery-whatsapp') ?? 0;
+        if (!state.lowBatteryBanner || nowMs - lastAlertMs >= 300_000) {
+          lastAutoRuleRunMs.set('low-battery-whatsapp', nowMs);
+          state.lowBatteryBanner = {
+            batteryPercent: info.batteryPercent,
+            gpsLabel,
+            waUrl,
+            triggeredAt: new Date(nowMs).toISOString(),
+          };
+          void showAppNotification(
+            `Low Battery (${info.batteryPercent}%) — Send Last GPS`,
+            'Open Universal Phone Tracker to send your last GPS pin on WhatsApp before your phone dies.',
+          );
+          safeBackgroundRender();
+        }
       }
       for (const rule of state.automationRules) {
         if (!rule.enabled || rule.when_trigger !== 'battery_below_15') continue;

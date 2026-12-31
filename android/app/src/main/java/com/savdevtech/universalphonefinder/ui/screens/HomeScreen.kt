@@ -157,7 +157,7 @@ fun HomeScreen(
                 val simInfo = remember(health) {
                     com.savdevtech.universalphonefinder.security.SimAndOfflineMonitor.inspect(context)
                 }
-                Text("UNIVERSAL PHONE TRACKER v8.1 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("UNIVERSAL PHONE TRACKER v8.2 • DEVICE HEALTH ${health.healthScorePercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Hey, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     "${health.manufacturer} ${health.model} • Battery ${health.batteryPercent}% • ${simInfo.simStateLabel} • ${simInfo.transportLabel}",

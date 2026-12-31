@@ -944,18 +944,91 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- v8.1 Native Android Car Dashboard & Cloud Live Friend Tracker ---
+    // --- v8.2 Native Android Car Dashboard, Speed Limit Alert, Safe Arrival & Live Friend Tracker ---
     private val _carDashboardActive = MutableStateFlow(false)
     val carDashboardActive: StateFlow<Boolean> = _carDashboardActive.asStateFlow()
 
     private val _carSpeedKmh = MutableStateFlow(0)
     val carSpeedKmh: StateFlow<Int> = _carSpeedKmh.asStateFlow()
 
+    private val _carSpeedLimitKmh = MutableStateFlow(100)
+    val carSpeedLimitKmh: StateFlow<Int> = _carSpeedLimitKmh.asStateFlow()
+
+    private val _carOverspeedAlert = MutableStateFlow(false)
+    val carOverspeedAlert: StateFlow<Boolean> = _carOverspeedAlert.asStateFlow()
+
     private val _liveTrips = MutableStateFlow<List<com.savdevtech.universalphonefinder.data.LiveTripDto>>(emptyList())
     val liveTrips: StateFlow<List<com.savdevtech.universalphonefinder.data.LiveTripDto>> = _liveTrips.asStateFlow()
 
     private var stopCarUpdates: (() -> Unit)? = null
     private var lastCarSyncMs: Long = 0L
+    private var lastSpeedBeepMs: Long = 0L
+
+    fun setCarSpeedLimitKmh(limitKmh: Int) {
+        _carSpeedLimitKmh.value = limitKmh.coerceAtLeast(0)
+        _carOverspeedAlert.value = _carSpeedLimitKmh.value > 0 && _carSpeedKmh.value > _carSpeedLimitKmh.value
+        _globalStatusBanner.value = if (_carSpeedLimitKmh.value > 0) {
+            "Car Speed Limit Alert set to ${_carSpeedLimitKmh.value} km/h."
+        } else {
+            "Car Speed Limit Alert turned off."
+        }
+    }
+
+    fun playTestSpeedChime() {
+        playOverspeedTone()
+        val limit = if (_carSpeedLimitKmh.value > 0) _carSpeedLimitKmh.value else 100
+        _globalStatusBanner.value = "Speed warning beep tested (limit $limit km/h)."
+    }
+
+    private fun playOverspeedTone() {
+        runCatching {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 90)
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 360)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                runCatching { tg.release() }
+            }, 450L)
+        }
+    }
+
+    fun triggerSafeArrivalCheckIn(
+        destinationNote: String,
+        onShareMessageReady: (String) -> Unit
+    ) {
+        val ctx = getApplication<Application>()
+        val owner = _displayName.value.ifBlank { "Lematinho" }
+        val placeSuffix = if (destinationNote.isNotBlank()) " at ${destinationNote.trim()}" else ""
+        com.savdevtech.universalphonefinder.location.GlobalLocationHelper.captureGlobalFix(ctx) { fix, _ ->
+            val effectiveFix = fix ?: _lastGlobalFix.value
+            if (effectiveFix != null) {
+                _lastGlobalFix.value = effectiveFix
+                syncFixToCloud(effectiveFix, isSos = false)
+                val msg = "Hi! This is $owner — I just arrived safely$placeSuffix. My live GPS location: ${effectiveFix.googleMapsUrl}"
+                _globalStatusBanner.value = "Safe Arrival Check-In ready (${effectiveFix.label})."
+                onShareMessageReady(msg)
+            } else {
+                val msg = "Hi! This is $owner — I just arrived safely$placeSuffix. (Sent from Universal Phone Tracker)"
+                _globalStatusBanner.value = "Safe Arrival Check-In ready! (Allow GPS to include your live pin.)"
+                onShareMessageReady(msg)
+            }
+        }
+    }
+
+    fun triggerLowBatteryWhatsAppAlert(onShareMessageReady: (String) -> Unit) {
+        val ctx = getApplication<Application>()
+        val owner = _displayName.value.ifBlank { "Lematinho" }
+        val health = collectCurrentHealth()
+        com.savdevtech.universalphonefinder.location.GlobalLocationHelper.captureGlobalFix(ctx) { fix, _ ->
+            val effectiveFix = fix ?: _lastGlobalFix.value
+            if (effectiveFix != null) {
+                _lastGlobalFix.value = effectiveFix
+                syncFixToCloud(effectiveFix, isSos = false)
+            }
+            val gpsPart = effectiveFix?.googleMapsUrl ?: "https://universal-phone-tracker.cloud.run"
+            val msg = "⚠️ Low-Battery Alert from $owner (Universal Phone Tracker): My phone battery is at ${health.batteryPercent}%. Last known GPS location: $gpsPart"
+            _globalStatusBanner.value = "Low-Battery WhatsApp alert ready (${health.batteryPercent}%)."
+            onShareMessageReady(msg)
+        }
+    }
 
     fun toggleCarDashboardMode() {
         if (_carDashboardActive.value) {
@@ -963,6 +1036,7 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
             stopCarUpdates = null
             _carDashboardActive.value = false
             _carSpeedKmh.value = 0
+            _carOverspeedAlert.value = false
             _globalStatusBanner.value = "Car Dashboard Mode stopped."
             return
         }
@@ -975,6 +1049,17 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
                 _carSpeedKmh.value = speedKmh
                 _lastGlobalFix.value = fix
                 val nowMs = System.currentTimeMillis()
+                val limit = _carSpeedLimitKmh.value
+                if (limit > 0 && speedKmh > limit) {
+                    _carOverspeedAlert.value = true
+                    if (nowMs - lastSpeedBeepMs >= 10_000L) {
+                        lastSpeedBeepMs = nowMs
+                        playOverspeedTone()
+                        _globalStatusBanner.value = "⚠️ Speed Alert: $speedKmh km/h exceeds $limit km/h limit!"
+                    }
+                } else {
+                    _carOverspeedAlert.value = false
+                }
                 if (nowMs - lastCarSyncMs >= 15_000L) {
                     lastCarSyncMs = nowMs
                     syncFixToCloud(fix, isSos = false)
@@ -982,6 +1067,7 @@ class FinderViewModel(application: Application) : AndroidViewModel(application) 
             },
             onError = { err ->
                 _carDashboardActive.value = false
+                _carOverspeedAlert.value = false
                 _globalStatusBanner.value = err
             }
         )

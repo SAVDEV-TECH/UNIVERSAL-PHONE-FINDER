@@ -52,14 +52,29 @@ fun CarAndFriendsScreen(viewModel: FinderViewModel) {
     val context = LocalContext.current
     val carActive by viewModel.carDashboardActive.collectAsState()
     val carSpeed by viewModel.carSpeedKmh.collectAsState()
+    val speedLimit by viewModel.carSpeedLimitKmh.collectAsState()
+    val overspeedAlert by viewModel.carOverspeedAlert.collectAsState()
     val lastFix by viewModel.lastGlobalFix.collectAsState()
     val carBanner by viewModel.globalStatusBanner.collectAsState()
     val liveTrips by viewModel.liveTrips.collectAsState()
     val companion by viewModel.companion.collectAsState()
+    val deviceHealth by viewModel.deviceHealth.collectAsState()
 
     var destinationQuery by remember { mutableStateOf("") }
     var friendName by remember { mutableStateOf("") }
     var tripPurpose by remember { mutableStateOf("") }
+
+    fun shareToWhatsAppOrChooser(message: String) {
+        val waUri = Uri.parse("https://wa.me/?text=${Uri.encode(message)}")
+        val waIntent = Intent(Intent.ACTION_VIEW, waUri)
+        runCatching { context.startActivity(waIntent) }.onFailure {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Send via WhatsApp or SMS"))
+        }
+    }
 
     val locLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -103,15 +118,29 @@ fun CarAndFriendsScreen(viewModel: FinderViewModel) {
             fontWeight = FontWeight.Bold
         )
 
-        // 1. Native Android Car Dashboard & Turn-by-Turn Navigation Card
+        // 1. Native Android Car Dashboard, Speed Limit Alert & Turn-by-Turn Navigation Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "CAR DASHBOARD MODE & WORLDWIDE NAVIGATION",
+                    "CAR DASHBOARD MODE & SPEED ALERT (v8.2)",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
+                if (overspeedAlert && speedLimit > 0) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = FinderAlertRed.copy(alpha = 0.2f))
+                    ) {
+                        Text(
+                            "⚠️ SPEED ALERT: $carSpeed km/h exceeds your $speedLimit km/h limit — please slow down safely!",
+                            modifier = Modifier.padding(12.dp),
+                            color = FinderAlertRed,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Card(
                         modifier = Modifier.weight(1f),
@@ -122,6 +151,7 @@ fun CarAndFriendsScreen(viewModel: FinderViewModel) {
                             Text(
                                 if (carActive) "$carSpeed km/h" else "Standby",
                                 style = MaterialTheme.typography.headlineMedium,
+                                color = if (overspeedAlert) FinderAlertRed else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -131,9 +161,9 @@ fun CarAndFriendsScreen(viewModel: FinderViewModel) {
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("CAR SCREEN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("SPEED LIMIT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(
-                                if (carActive) "Awake ON" else "Auto",
+                                if (speedLimit > 0) "$speedLimit km/h" else "Off",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -141,28 +171,57 @@ fun CarAndFriendsScreen(viewModel: FinderViewModel) {
                     }
                 }
 
-                Button(
-                    onClick = {
-                        if (carActive || GlobalLocationHelper.hasLocationPermission(context)) {
-                            viewModel.toggleCarDashboardMode()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Off", 60 to "60", 80 to "80", 100 to "100", 120 to "120").forEach { (limitVal, label) ->
+                        val selected = speedLimit == limitVal
+                        if (selected) {
+                            Button(
+                                onClick = { viewModel.setCarSpeedLimitKmh(limitVal) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
                         } else {
-                            locLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            )
+                            OutlinedButton(
+                                onClick = { viewModel.setCarSpeedLimitKmh(limitVal) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (carActive) FinderAlertRed else MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (carActive) "Stop Car Dashboard Mode" else "Start Car Dashboard Mode (Live Speed + Awake)",
-                        fontWeight = FontWeight.Bold
-                    )
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            if (carActive || GlobalLocationHelper.hasLocationPermission(context)) {
+                                viewModel.toggleCarDashboardMode()
+                            } else {
+                                locLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (carActive) FinderAlertRed else MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.weight(1.4f)
+                    ) {
+                        Text(
+                            if (carActive) "Stop Car Mode" else "Start Car Mode",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.playTestSpeedChime() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Test Beep")
+                    }
                 }
 
                 OutlinedTextField(
@@ -222,6 +281,54 @@ fun CarAndFriendsScreen(viewModel: FinderViewModel) {
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+        }
+
+        // 1b. Safe Arrival Check-In & Low-Battery WhatsApp Safety Card (v8.2)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "SAFE ARRIVAL & LOW-BATTERY WHATSAPP ALERT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "1-tap Safe Arrival sends \"I arrived safely\" + your live Google Maps pin on WhatsApp. Low-Battery Alert sends your current battery (${deviceHealth.batteryPercent}%) & last GPS before your phone dies.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (deviceHealth.batteryPercent <= 15) {
+                    Text(
+                        "⚠️ Battery is low (${deviceHealth.batteryPercent}%) — tap below to send your last GPS on WhatsApp now!",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = FinderAlertRed,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            viewModel.triggerSafeArrivalCheckIn(destinationQuery) { msg ->
+                                shareToWhatsAppOrChooser(msg)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = FinderEmerald),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Safe Arrival", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.triggerLowBatteryWhatsAppAlert { msg ->
+                                shareToWhatsAppOrChooser(msg)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Low-Battery Alert")
+                    }
                 }
             }
         }

@@ -670,4 +670,92 @@ export function saveLastGaspSnapshot(snap: LastGaspSnapshot): void {
   }
 }
 
+export interface SafetyPrefs {
+  carSpeedLimitKmh: number;
+  lowBatteryWhatsAppEnabled: boolean;
+  lowBatteryContactPhone: string;
+  lastSafeCheckInAt: string | null;
+}
+
+const SAFETY_PREFS_KEY = 'upt_v82_safety_prefs_v1';
+
+export function loadSafetyPrefs(): SafetyPrefs {
+  try {
+    const raw = window.localStorage.getItem(SAFETY_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SafetyPrefs>;
+      return {
+        carSpeedLimitKmh: typeof parsed.carSpeedLimitKmh === 'number' ? parsed.carSpeedLimitKmh : 100,
+        lowBatteryWhatsAppEnabled: parsed.lowBatteryWhatsAppEnabled ?? true,
+        lowBatteryContactPhone: typeof parsed.lowBatteryContactPhone === 'string' ? parsed.lowBatteryContactPhone : '',
+        lastSafeCheckInAt: typeof parsed.lastSafeCheckInAt === 'string' ? parsed.lastSafeCheckInAt : null,
+      };
+    }
+  } catch {
+    // Fallback to defaults
+  }
+  return {
+    carSpeedLimitKmh: 100,
+    lowBatteryWhatsAppEnabled: true,
+    lowBatteryContactPhone: '',
+    lastSafeCheckInAt: null,
+  };
+}
+
+export function saveSafetyPrefs(prefs: SafetyPrefs): void {
+  try {
+    window.localStorage.setItem(SAFETY_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function buildWhatsAppAlertUrl(phoneRaw: string, message: string): string {
+  const digits = phoneRaw.replace(/\D/g, '');
+  const encoded = encodeURIComponent(message);
+  return digits.length >= 7 ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+
+export function playSpeedWarningChime(speedKmh: number, limitKmh: number): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.22].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(660, now + offset + 0.16);
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.linearRampToValueAtTime(0.32, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.19);
+      });
+      window.setTimeout(() => {
+        void ctx.close().catch(() => undefined);
+      }, 650);
+    }
+  } catch {
+    // Audio playback blocked by browser autoplay policy
+  }
+  try {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(
+        `Speed alert. ${Math.round(speedKmh)} kilometers per hour. Limit is ${limitKmh}.`,
+      );
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    }
+  } catch {
+    // Speech synthesis unavailable
+  }
+}
+
+
 
