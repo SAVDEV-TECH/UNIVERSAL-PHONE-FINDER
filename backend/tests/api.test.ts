@@ -610,4 +610,76 @@ describe('Universal Phone Tracker Companion API', () => {
     const badRoute = await request(app).post('/api/routes').send({ origin: null, destination: null });
     assert.equal(badRoute.status, 400);
   });
+
+  it('supports Tracker ID (UPT-XXXX-XX), instant lookup by ID/phone/name, and Firebase Google Auth endpoints (v9.0)', async () => {
+    const { app } = createTestHarness();
+    const owner = await registerUser(app, 'v90owner@example.com');
+    const stranger = await registerUser(app, 'v90stranger@example.com');
+
+    // 1. Register a real phone and verify deterministic Tracker ID
+    const reg = await request(app)
+      .post('/v1/devices/register')
+      .set('Authorization', `Bearer ${owner.access_token}`)
+      .send({
+        device_name: 'Infinix Note 40 Pro',
+        device_model: 'Infinix X6851',
+        platform: 'android',
+        os_version: 'Android 14',
+        battery_percent: 78,
+        network_status: '4G LTE',
+      });
+    assert.equal(reg.status, 201);
+    const dev = reg.body.device as { id: string; tracker_code: string };
+    assert.match(dev.tracker_code, /^UPT-[A-Z0-9]{4}-[A-Z0-9]{2}$/);
+
+    // 2. Save phone number & last-known GPS (supports both online live & offline last-known lookup)
+    const patched = await request(app)
+      .patch(`/v1/devices/${dev.id}`)
+      .set('Authorization', `Bearer ${owner.access_token}`)
+      .send({
+        owner_contact_phone: '+234 803 555 1234',
+        location_sharing_enabled: true,
+        last_known_location: '6.52440, 3.37920 (±8m)',
+      });
+    assert.equal(patched.status, 200);
+
+    // 3. Lookup by Tracker ID
+    const byId = await request(app)
+      .get(`/v1/devices/lookup?q=${encodeURIComponent(dev.tracker_code)}`)
+      .set('Authorization', `Bearer ${owner.access_token}`);
+    assert.equal(byId.status, 200);
+    assert.equal(byId.body.devices.length, 1);
+    assert.equal(byId.body.devices[0].id, dev.id);
+
+    // 4. Lookup by Phone Number (digits match even without spaces/+ sign)
+    const byPhone = await request(app)
+      .get('/v1/devices/lookup?q=8035551234')
+      .set('Authorization', `Bearer ${owner.access_token}`);
+    assert.equal(byPhone.status, 200);
+    assert.equal(byPhone.body.devices.length, 1);
+    assert.equal(byPhone.body.devices[0].last_known_location, '6.52440, 3.37920 (±8m)');
+
+    // 5. Lookup by Name and enforce strict account isolation
+    const byName = await request(app)
+      .get('/v1/devices/lookup?q=Infinix')
+      .set('Authorization', `Bearer ${owner.access_token}`);
+    assert.equal(byName.status, 200);
+    assert.equal(byName.body.devices.length, 1);
+
+    const strangerLookup = await request(app)
+      .get(`/v1/devices/lookup?q=${encodeURIComponent(dev.tracker_code)}`)
+      .set('Authorization', `Bearer ${stranger.access_token}`);
+    assert.equal(strangerLookup.status, 200);
+    assert.equal(strangerLookup.body.devices.length, 0);
+
+    // 6. Firebase config & Google ID token verification guardrails
+    const fbCfg = await request(app).get('/api/firebase-config');
+    assert.equal(fbCfg.status, 200);
+    assert.equal(fbCfg.body.projectId, 'witty-gauge-8skhn');
+
+    const badGoogle = await request(app)
+      .post('/v1/auth/google')
+      .send({ id_token: 'not-a-valid-firebase-google-id-token-string' });
+    assert.equal(badGoogle.status, 401);
+  });
 });

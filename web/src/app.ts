@@ -62,6 +62,11 @@ import {
   getFriendTrackTokenFromUrl,
   mountFriendConsentShareApp,
 } from './v8Features.js';
+import {
+  GooglePopupFallbackError,
+  signInWithGooglePopup,
+  signOutFirebase,
+} from './firebaseAuth.js';
 
 type Tab = 'home' | 'travel' | 'devices' | 'find' | 'recovery' | 'activity' | 'settings';
 type ThemeMode = 'dark' | 'light';
@@ -77,6 +82,8 @@ type SecurityEventFilter =
 interface StoredSession {
   apiBaseUrl: string;
   email: string;
+  displayName?: string;
+  authProvider?: 'google' | 'password';
   accessToken: string;
   refreshToken?: string;
   companionDeviceId: string;
@@ -198,6 +205,10 @@ interface AppState {
   pairWizardStep: 1 | 2 | 3;
   selectedWifi: string;
   showInstallGuide: boolean;
+  profileMenuOpen: boolean;
+  googlePopupFallbackUrl: string | null;
+  trackerLookupQuery: string;
+  trackerLookupResult: PublicDevice[] | null;
   incomingRingAlert: { commandId: string; sound: string; from: string } | null;
   dsp: DspLocalState;
 }
@@ -343,6 +354,8 @@ function loadSession(): StoredSession {
       return {
         apiBaseUrl: parsed.apiBaseUrl || defaultApiBaseUrl(),
         email: parsed.email || '',
+        displayName: parsed.displayName || undefined,
+        authProvider: parsed.authProvider || undefined,
         accessToken: parsed.accessToken || '',
         refreshToken: parsed.refreshToken || '',
         companionDeviceId: parsed.companionDeviceId || '',
@@ -363,6 +376,13 @@ function loadSession(): StoredSession {
 
 function saveSession(session: StoredSession) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+}
+
+function deviceTrackerCode(d: PublicDevice): string {
+  if (d.tracker_code) return d.tracker_code;
+  const clean = d.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const padded = (clean + '000000').slice(0, 6);
+  return `UPT-${padded.slice(0, 4)}-${padded.slice(4, 6)}`;
 }
 
 function escapeHtml(text: string): string {
@@ -490,6 +510,10 @@ const state: AppState = {
   pairWizardStep: 1,
   selectedWifi: '',
   showInstallGuide: false,
+  profileMenuOpen: false,
+  googlePopupFallbackUrl: null,
+  trackerLookupQuery: '',
+  trackerLookupResult: null,
   incomingRingAlert: null,
   dsp: {
     findModeActive: false,
@@ -508,6 +532,17 @@ const state: AppState = {
     falseAlerts: 0,
   },
 };
+
+function activeUserName(): string {
+  if (state.session.displayName && state.session.displayName.trim()) {
+    return state.session.displayName.trim();
+  }
+  const em = state.session.email.trim().toLowerCase();
+  if (!em || em.includes('savde') || em.includes('lematinho')) {
+    return PROFILE_NAME;
+  }
+  return em.includes('@') ? em.split('@')[0] : em;
+}
 
 applyTheme(state.theme);
 
@@ -777,7 +812,7 @@ function deviceLabelById(id: string): string {
 
 // Flagship Universal Phone Tracker App Icon (Executive Gold Globe + Precision GPS Pin)
 const BRAND_SVG = `
-  <img class="brand-mark" src="./icon-192.png?v=8.2" alt="Universal Phone Tracker" width="40" height="40" />
+  <img class="brand-mark" src="./icon-192.png?v=9.0" alt="Universal Phone Tracker" width="40" height="40" />
 `;
 
 const BRAND_LOCKUP = `
@@ -785,7 +820,7 @@ const BRAND_LOCKUP = `
   <span class="brand-stack">
     <span class="brand-top">
       <span class="brand-super">Universal</span>
-      <span class="brand-ver">v8.2</span>
+      <span class="brand-ver">v9.0</span>
     </span>
     <span class="brand-wordmark">Phone Tracker</span>
   </span>
@@ -814,7 +849,7 @@ function renderChromeInstallGuideCard(): string {
         <div class="stat-mini"><div class="label">Step 1 (Android Chrome)</div><div class="val" style="font-size:12.5px;">Tap the <strong>⋮</strong> menu (top-right of Chrome)</div></div>
         <div class="stat-mini"><div class="label">Step 2 (Android Chrome)</div><div class="val" style="font-size:12.5px;">Tap <strong>Add to Home screen</strong> &rarr; <strong>Install</strong></div></div>
         <div class="stat-mini"><div class="label">Step 3 (Desktop Chrome)</div><div class="val" style="font-size:12.5px;">Click the <strong>Install icon</strong> in the Chrome address bar</div></div>
-        <div class="stat-mini"><div class="label">Step 4 (2nd Phone)</div><div class="val" style="font-size:12.5px;">Sign in with the same account &amp; tap <strong>Pair Now</strong></div></div>
+        <div class="stat-mini"><div class="label">Step 4 (2nd Phone)</div><div class="val" style="font-size:12.5px;">Sign in with the same Google account &amp; tap <strong>Pair Now</strong></div></div>
       </div>
       <div class="row">
         ${
@@ -824,7 +859,7 @@ function renderChromeInstallGuideCard(): string {
               ? '<button type="button" class="btn btn-install-pwa">Install Chrome App Now (1 Tap)</button>'
               : '<button type="button" class="btn btn-install-pwa">Check Chrome Install Prompt</button>'
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.2.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v8.2)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v9.0.0-android.apk" target="_blank" rel="noopener noreferrer">Download Android APK (v9.0)</a>
         <a class="btn btn-secondary" href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
       </div>
     </div>
@@ -897,22 +932,49 @@ function renderBatteryPill(pct: number | null): string {
 }
 
 function renderAuthView(): string {
+  const googleLogoSvg = `
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+  `;
   return `
     <div class="auth-wrap" style="flex-direction:column;gap:14px;">
       <div class="panel-card glow-cyan auth-card">
         <div class="sidebar-brand" style="padding:0 0 16px;">
           ${BRAND_LOCKUP}
         </div>
-        <div class="card-eyebrow">SIMPLE • REAL GOOGLE MAPS GPS • ALL PHONES</div>
+        <div class="card-eyebrow">REAL-TIME WORLDWIDE GPS • SIGN IN WITH GOOGLE • ALL PHONES</div>
         <h2 class="card-title" style="margin-bottom:8px;">Sign In to Universal Phone Tracker</h2>
         <p class="muted" style="margin:0 0 16px;">
-          Create one account, then sign in on your phones (Infinix, Tecno, Samsung, iPhone, or PC) to locate them on real Google Maps and ring them anytime.
+          Sign in with your Google account on your phones (Infinix, Tecno, Samsung, iPhone, or PC) to track them in real time on Google Maps, view offline last-known GPS, and ring them anytime.
         </p>
         ${
           state.banner
             ? `<div class="banner ${state.banner.kind}" style="margin-bottom:12px;">${escapeHtml(state.banner.text)}</div>`
             : ''
         }
+        <button
+          type="button"
+          class="btn btn-google-signin"
+          style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#ffffff;color:#0f172a;border:1px solid rgba(212,175,55,0.55);font-weight:700;padding:12px 16px;margin-bottom:10px;"
+          ${state.busy ? 'disabled' : ''}
+        >
+          ${googleLogoSvg}
+          <span>Continue with Google</span>
+        </button>
+        ${
+          state.googlePopupFallbackUrl
+            ? `
+              <div style="margin-bottom:12px;text-align:center;">
+                <a class="btn btn-secondary" style="width:100%;display:inline-block;text-align:center;" href="${escapeHtml(state.googlePopupFallbackUrl)}" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In</a>
+              </div>
+            `
+            : ''
+        }
+        <div class="muted" style="text-align:center;font-size:12px;margin:10px 0;">— or sign in with email &amp; password —</div>
         <form id="auth-form">
           <div class="field">
             <label for="auth-email">Your Email or Phone Number</label>
@@ -1258,8 +1320,8 @@ function renderHomeGreetingAndConnections(): string {
     <div class="greet-card">
       <div>
         <div class="card-eyebrow" style="color:var(--gold);">${escapeHtml(today)} • ${onlineCount}/${state.devices.length} PHONES ONLINE • WORLDWIDE GPS</div>
-        <h2 class="greet-title">Hey, ${PROFILE_NAME}</h2>
-        <div class="muted">Track your phones worldwide, navigate in your car, follow a friend's live car trip while calling, or arm anti-theft.</div>
+        <h2 class="greet-title">Hey, ${escapeHtml(activeUserName())}</h2>
+        <div class="muted">Track your phones in real time worldwide, look up by Phone Number or Tracker ID, navigate in your car, or follow a friend's live trip.</div>
       </div>
       <div class="row">
         ${
@@ -1267,7 +1329,7 @@ function renderHomeGreetingAndConnections(): string {
             ? `<button type="button" class="btn btn-install-pwa">Install App on Phone</button>`
             : `<span class="status-pill online">App Installed (Auto-Updates)</span>`
         }
-        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v8.2.0-android.apk" target="_blank" rel="noopener">Android APK (v8.2)</a>
+        <a class="btn btn-secondary" href="https://github.com/SAVDEV-TECH/UNIVERSAL-PHONE-FINDER/releases/latest/download/UniversalPhoneTracker-v9.0.0-android.apk" target="_blank" rel="noopener">Android APK (v9.0)</a>
         <a class="btn btn-secondary" href="/download" target="_blank" rel="noopener">Free Download Page</a>
         <button type="button" class="btn btn-secondary btn-copy-app-url">Share App Link</button>
       </div>
@@ -1486,28 +1548,69 @@ function renderGuidedPairingWizard(): string {
 
 function renderFindMyDeviceMapCard(): string {
   const me = state.session.companionDeviceId;
-  const list = state.devices;
-  const gpsCount = list.filter((d) => d.location_sharing_enabled && Boolean(parseLatLng(d.last_known_location))).length;
+  const selfDev = state.devices.find((d) => d.id === me) ?? null;
+  const list = state.trackerLookupResult !== null ? state.trackerLookupResult : state.devices;
+  const gpsCount = state.devices.filter((d) => d.location_sharing_enabled && Boolean(parseLatLng(d.last_known_location))).length;
   return `
     <div class="fmd-card">
       <div class="fmd-header" style="flex-wrap:wrap;gap:10px;">
         <div>
-          <div style="font-size:15px;font-weight:700;">Live Phone Location (Real Google Maps)</div>
+          <div style="font-size:15px;font-weight:700;">Live Real-Time Phone Tracker (Real Google Maps)</div>
           <div class="muted" style="font-size:12px;font-weight:400;">
             ${
-              gpsCount > 0
-                ? `${gpsCount} ${gpsCount === 1 ? 'phone' : 'phones'} pinned with real GPS. Tap any pin on the map for directions.`
-                : 'Tap "Locate This Phone Now" below to drop your real GPS pin on Google Maps.'
+              liveGpsWatcher.active
+                ? 'LIVE STREAM ACTIVE — Your phone GPS updates in real time on Google Maps across all your signed-in devices.'
+                : gpsCount > 0
+                  ? `${gpsCount} ${gpsCount === 1 ? 'phone' : 'phones'} pinned with real GPS. Turn on Live Real-Time Tracking to watch live movement.`
+                  : 'Tap "Locate This Phone Now" or "Start Real-Time Tracking" to pin your real GPS on Google Maps.'
             }
           </div>
         </div>
-        <div class="row" style="gap:8px;">
-          <button type="button" class="btn btn-share-gps" style="padding:7px 12px;font-size:12.5px;" ${!me || state.busy ? 'disabled' : ''}>Locate This Phone Now</button>
+        <div class="row" style="gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-share-gps" style="padding:7px 12px;font-size:12.5px;" ${!me || state.busy ? 'disabled' : ''}>Locate Now</button>
           <button type="button" class="btn ${liveGpsWatcher.active ? 'btn-danger' : 'btn-secondary'} btn-toggle-gps-watch" style="padding:7px 12px;font-size:12.5px;" ${!me ? 'disabled' : ''}>
-            ${liveGpsWatcher.active ? 'Stop Live Tracking' : 'Auto-Track Live'}
+            ${liveGpsWatcher.active ? '● Live Real-Time Tracking: ON' : 'Start Real-Time Tracking'}
           </button>
         </div>
       </div>
+
+      <!-- v9.0 Instant Phone Number / Name / Tracker ID Lookup (Online Live & Offline Last-Known) -->
+      <div style="padding:12px 16px;border-bottom:1px solid var(--border);background:var(--surface-alt);">
+        <form id="tracker-lookup-form" class="row" style="gap:8px;flex-wrap:wrap;">
+          <input
+            id="tracker-lookup-input"
+            type="text"
+            value="${escapeHtml(state.trackerLookupQuery)}"
+            placeholder="Locate by Phone Name, Phone Number (+234...), or Tracker ID (e.g. UPT-7B4A-9E)"
+            style="flex:1;min-width:220px;"
+          />
+          <button type="submit" class="btn" style="padding:8px 14px;font-size:13px;" ${state.busy ? 'disabled' : ''}>Track Phone</button>
+          ${
+            state.trackerLookupResult !== null
+              ? `<button type="button" id="btn-clear-tracker-lookup" class="btn btn-secondary" style="padding:8px 12px;font-size:13px;">Show All (${state.devices.length})</button>`
+              : ''
+          }
+        </form>
+        <div class="muted" style="font-size:11.5px;margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span>Shows <strong>Live Online GPS</strong> or <strong>Offline Last-Known GPS</strong> for phones signed into your account. (For a friend without the app, use <strong>Car &amp; Friends &rarr; Live Track Link</strong>.)</span>
+          ${
+            selfDev
+              ? `<span class="mono" style="color:var(--gold);font-weight:700;">This Phone ID: ${escapeHtml(deviceTrackerCode(selfDev))}</span>`
+              : ''
+          }
+        </div>
+        ${
+          selfDev && !selfDev.owner_contact_phone
+            ? `
+              <form id="save-self-phone-form" class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;">
+                <input id="self-phone-input" type="tel" placeholder="Save this phone's number (e.g. +2348012345678) so you can search it anytime" style="flex:1;min-width:220px;font-size:12.5px;padding:7px 10px;" />
+                <button type="submit" class="btn btn-secondary" style="padding:7px 12px;font-size:12px;">Save Phone Number</button>
+              </form>
+            `
+            : ''
+        }
+      </div>
+
       <div id="live-google-map-alert" role="alert" class="banner error" style="display:none;margin:10px 14px 0;"></div>
       <div class="fmd-map-wrap" style="height:320px;">
         <div id="live-google-map" style="width:100%;height:100%;"></div>
@@ -1515,10 +1618,13 @@ function renderFindMyDeviceMapCard(): string {
       <div class="fmd-list">
         ${
           list.length === 0
-            ? '<div class="muted">Setting up your phone automatically...</div>'
+            ? state.trackerLookupResult !== null
+              ? `<div class="muted">No phone matched "<strong>${escapeHtml(state.trackerLookupQuery)}</strong>" in your account. Check the Tracker ID / phone number or install &amp; sign in on that phone first.</div>`
+              : '<div class="muted">Setting up your phone automatically...</div>'
             : list
                 .map((d) => {
                   const t = getDeviceTelemetry(d);
+                  const trackerId = deviceTrackerCode(d);
                   const coords = d.location_sharing_enabled ? parseLatLng(d.last_known_location) : null;
                   const mapsUrl = coords
                     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`
@@ -1526,22 +1632,28 @@ function renderFindMyDeviceMapCard(): string {
                   const linked = isDeviceLinkedToCompanion(d.id);
                   return `
                     <div class="fmd-row" style="flex-wrap:wrap;">
-                      <div class="row btn-open-detail" data-dev-id="${escapeHtml(d.id)}" style="gap:10px;flex:1;min-width:190px;cursor:pointer;">
+                      <div class="row btn-open-detail" data-dev-id="${escapeHtml(d.id)}" style="gap:10px;flex:1;min-width:210px;cursor:pointer;">
                         <div class="fmd-circle ${t.online ? 'green' : 'red'}">
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>
                         </div>
                         <div>
-                          <div style="font-weight:700;font-size:13.5px;">${escapeHtml(d.device_name)}${t.isSelf ? ' (This Phone)' : ''}</div>
+                          <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span>${escapeHtml(d.device_name)}${t.isSelf ? ' (This Phone)' : ''}</span>
+                            <span class="mono" style="font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--border);color:var(--gold);">${escapeHtml(trackerId)}</span>
+                            <span class="status-pill ${t.online ? 'online' : 'failed'}" style="font-size:10.5px;padding:1px 7px;">${t.online ? 'ONLINE • LIVE' : 'OFFLINE • LAST KNOWN'}</span>
+                          </div>
                           <div class="muted" style="font-size:12px;">
+                            ${d.owner_contact_phone ? `📞 ${escapeHtml(d.owner_contact_phone)} • ` : ''}
                             ${
                               coords
-                                ? `Real GPS: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)} • Updated ${escapeHtml(fmtTime(d.last_seen_at))}`
-                                : `Location not shared yet • Open app on this phone & tap "Locate This Phone Now"`
+                                ? `${t.online ? 'Live GPS' : 'Last Known GPS'}: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)} • ${escapeHtml(fmtTime(d.last_seen_at))}`
+                                : `Location not shared yet • Open app on this phone & tap "Locate Now"`
                             }
                           </div>
                         </div>
                       </div>
-                      <div class="row" style="gap:6px;">
+                      <div class="row" style="gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary btn-copy-tracker-id" data-code="${escapeHtml(trackerId)}" style="padding:5px 9px;font-size:11.5px;">Copy ID</button>
                         ${
                           coords
                             ? `<a class="btn btn-secondary" href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="padding:5px 10px;font-size:12px;text-decoration:none;">Directions</a>
@@ -2735,11 +2847,36 @@ function renderDashboardShell(): string {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span class="notif-dot"></span>
             </button>
-            <!-- Profile Picture at the front (left), Name at the back (right) -->
-            <div class="user-chip">
-              <button type="button" class="avatar-btn" id="btn-pick-avatar" title="Choose profile picture from File Manager">${avatarInner}</button>
-              <span>${PROFILE_NAME}</span>
+            <!-- Profile Picture at the front (left), Name at the back (right) — Tap to Sign in with Google or Change Photo -->
+            <div class="user-chip" style="position:relative;">
+              <button type="button" class="avatar-btn" id="btn-toggle-profile-menu" title="Google Account &amp; Profile Photo">${avatarInner}</button>
+              <button type="button" id="btn-toggle-profile-menu-name" style="background:none;border:none;color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:0 4px;">${escapeHtml(activeUserName())}</button>
               <input id="avatar-file-input" type="file" accept="image/*" style="display:none;" />
+              ${
+                state.profileMenuOpen
+                  ? `
+                    <div class="panel-card" style="position:absolute;top:48px;right:0;width:270px;z-index:80;padding:14px;box-shadow:0 16px 40px rgba(0,0,0,0.45);">
+                      <div style="font-weight:700;font-size:14px;margin-bottom:2px;">${escapeHtml(activeUserName())}</div>
+                      <div class="muted" style="font-size:12px;margin-bottom:10px;word-break:break-all;">
+                        ${escapeHtml(state.session.email || 'Signed in')} • ${state.session.authProvider === 'google' ? 'Google Account' : 'Companion Account'}
+                      </div>
+                      <div class="col-stack" style="gap:8px;">
+                        <button type="button" class="btn btn-google-signin" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:#ffffff;color:#0f172a;border:1px solid rgba(212,175,55,0.55);font-size:12.5px;padding:9px 10px;" ${state.busy ? 'disabled' : ''}>
+                          <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                          <span>${state.session.authProvider === 'google' ? 'Switch Google Account' : 'Sign in with Google'}</span>
+                        </button>
+                        ${
+                          state.googlePopupFallbackUrl
+                            ? `<a class="btn btn-secondary" style="width:100%;text-align:center;font-size:12px;" href="${escapeHtml(state.googlePopupFallbackUrl)}" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In</a>`
+                            : ''
+                        }
+                        <button type="button" id="btn-pick-avatar" class="btn btn-secondary" style="width:100%;font-size:12.5px;padding:8px 10px;">Upload Photo from Files</button>
+                        <button type="button" id="btn-menu-signout" class="btn btn-danger" style="width:100%;font-size:12.5px;padding:8px 10px;">Sign Out</button>
+                      </div>
+                    </div>
+                  `
+                  : ''
+              }
             </div>
           </div>
         </header>
@@ -2841,7 +2978,15 @@ async function stopRemoteAlarm(commandId: string) {
 }
 
 function attachHandlers() {
+  const toggleProfileMenu = () => {
+    state.profileMenuOpen = !state.profileMenuOpen;
+    render();
+  };
+  document.getElementById('btn-toggle-profile-menu')?.addEventListener('click', toggleProfileMenu);
+  document.getElementById('btn-toggle-profile-menu-name')?.addEventListener('click', toggleProfileMenu);
+
   document.getElementById('btn-pick-avatar')?.addEventListener('click', () => {
+    state.profileMenuOpen = false;
     (document.getElementById('avatar-file-input') as HTMLInputElement | null)?.click();
   });
   document.getElementById('btn-settings-avatar')?.addEventListener('click', () => {
@@ -2857,11 +3002,11 @@ function attachHandlers() {
       await persistAvatarLocally(compressed);
       if (state.session.accessToken) {
         await CompanionApi.saveProfile(state.session.apiBaseUrl, state.session.accessToken, {
-          display_name: PROFILE_NAME,
+          display_name: activeUserName(),
           avatar_data_url: compressed,
         }).catch(() => undefined);
       }
-      setBanner('ok', 'Profile picture saved permanently for Lematinho.');
+      setBanner('ok', `Profile picture saved permanently for ${activeUserName()}.`);
       render();
     } catch {
       setBanner('error', 'Could not process image file. Please try another photo.');
@@ -2878,10 +3023,17 @@ function attachHandlers() {
   document.getElementById('btn-settings-theme')?.addEventListener('click', toggleTheme);
   document.getElementById('btn-refresh')?.addEventListener('click', () => void refreshAll());
 
-  document.getElementById('btn-signout')?.addEventListener('click', () => {
+  const performSignOut = () => {
     stopActiveScanner();
-    state.session = { apiBaseUrl: state.session.apiBaseUrl, email: '', accessToken: '', companionDeviceId: '' };
+    liveGpsWatcher.stop();
+    const prevBase = state.session.apiBaseUrl;
+    void signOutFirebase(prevBase);
+    state.session = { apiBaseUrl: prevBase, email: '', accessToken: '', refreshToken: '', companionDeviceId: '' };
     saveSession(state.session);
+    state.profileMenuOpen = false;
+    state.googlePopupFallbackUrl = null;
+    state.trackerLookupQuery = '';
+    state.trackerLookupResult = null;
     state.devices = [];
     state.links = [];
     state.commands = [];
@@ -2890,6 +3042,133 @@ function attachHandlers() {
     state.exportedJson = null;
     setBanner('ok', 'Signed out cleanly.');
     render();
+  };
+  document.getElementById('btn-signout')?.addEventListener('click', performSignOut);
+  document.getElementById('btn-menu-signout')?.addEventListener('click', performSignOut);
+
+  // v9.0 Real Sign in with Google (Firebase Auth Popup -> Backend Admin SDK verification)
+  document.querySelectorAll<HTMLButtonElement>('.btn-google-signin').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const apiInput = document.getElementById('api-url') as HTMLInputElement | null;
+      const apiUrl = apiInput?.value.trim() || state.session.apiBaseUrl || defaultApiBaseUrl();
+      state.busy = true;
+      state.profileMenuOpen = false;
+      state.googlePopupFallbackUrl = null;
+      state.banner = null;
+      render();
+      try {
+        const gRes = await signInWithGooglePopup(apiUrl);
+        const authRes = await CompanionApi.loginWithGoogle(apiUrl, gRes.idToken);
+        const switchedAccount =
+          state.session.email && state.session.email.toLowerCase() !== authRes.user.email_or_phone.toLowerCase();
+        const resolvedName = authRes.user.display_name || gRes.displayName || authRes.user.email_or_phone.split('@')[0];
+        state.session = {
+          apiBaseUrl: apiUrl,
+          email: authRes.user.email_or_phone,
+          displayName: resolvedName,
+          authProvider: 'google',
+          accessToken: authRes.access_token,
+          refreshToken: authRes.refresh_token,
+          companionDeviceId: switchedAccount ? '' : state.session.companionDeviceId,
+          deviceSecret: switchedAccount ? undefined : state.session.deviceSecret,
+        };
+        if (authRes.user.avatar_data_url) {
+          state.avatarDataUrl = authRes.user.avatar_data_url;
+        } else if (gRes.photoURL) {
+          state.avatarDataUrl = gRes.photoURL;
+        }
+        saveSession(state.session);
+        state.trackerLookupQuery = '';
+        state.trackerLookupResult = null;
+        setBanner('ok', `Signed in with Google as ${resolvedName} (${authRes.user.email_or_phone}).`);
+        await refreshAll();
+      } catch (err) {
+        state.busy = false;
+        if (err instanceof GooglePopupFallbackError) {
+          state.googlePopupFallbackUrl = err.standaloneUrl;
+          setBanner('warn', err.message);
+        } else {
+          setBanner('error', err instanceof Error ? err.message : 'Google Sign-In failed.');
+        }
+        render();
+      }
+    });
+  });
+
+  // v9.0 Instant Lookup by Phone Name, Phone Number, or Tracker ID (Online Live & Offline Last-Known)
+  document.getElementById('tracker-lookup-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('tracker-lookup-input') as HTMLInputElement | null;
+    const q = input?.value.trim() ?? '';
+    state.trackerLookupQuery = q;
+    if (!q) {
+      state.trackerLookupResult = null;
+      render();
+      return;
+    }
+    state.busy = true;
+    render();
+    try {
+      const res = await CompanionApi.lookupDevices(state.session.apiBaseUrl, state.session.accessToken, q);
+      state.trackerLookupResult = res.devices;
+      if (res.devices.length === 0) {
+        setBanner('warn', `No phone in your account matched "${q}". Check the Tracker ID / phone number or sign in on that phone first.`);
+      } else {
+        const first = res.devices[0];
+        const t = getDeviceTelemetry(first);
+        setBanner(
+          'ok',
+          `Found ${res.devices.length} phone(s) — ${first.device_name} (${deviceTrackerCode(first)}) is ${t.online ? 'ONLINE (Live GPS)' : 'OFFLINE (Showing Last-Known GPS)'}.`,
+        );
+      }
+    } catch (err) {
+      setBanner('error', err instanceof Error ? err.message : 'Lookup failed.');
+    } finally {
+      state.busy = false;
+      render();
+    }
+  });
+
+  document.getElementById('btn-clear-tracker-lookup')?.addEventListener('click', () => {
+    state.trackerLookupQuery = '';
+    state.trackerLookupResult = null;
+    render();
+  });
+
+  document.getElementById('save-self-phone-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('self-phone-input') as HTMLInputElement | null;
+    const phone = input?.value.trim() ?? '';
+    if (!phone || !state.session.companionDeviceId) return;
+    state.busy = true;
+    render();
+    try {
+      await CompanionApi.updateDevice(state.session.apiBaseUrl, state.session.accessToken, state.session.companionDeviceId, {
+        owner_contact_phone: phone,
+        heartbeat: true,
+      });
+      setBanner('ok', `Saved phone number ${phone} on this device — you can now track it anytime by phone number!`);
+      await refreshAll();
+    } catch (err) {
+      state.busy = false;
+      setBanner('error', err instanceof Error ? err.message : 'Could not save phone number.');
+      render();
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-copy-tracker-id').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const code = btn.dataset.code || '';
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        setBanner('ok', `Tracker ID ${code} copied! Type it into Track Phone anytime from another device.`);
+      } catch {
+        setBanner('ok', `Tracker ID: ${code}`);
+      }
+      render();
+    });
   });
 
   const handleAuth = async (isRegister: boolean) => {
@@ -2912,9 +3191,14 @@ function attachHandlers() {
         ...state.session,
         apiBaseUrl: apiUrl,
         email: res.user.email_or_phone,
+        displayName: res.user.display_name || undefined,
+        authProvider: 'password',
         accessToken: res.access_token,
         refreshToken: res.refresh_token,
       };
+      if (res.user.avatar_data_url) {
+        state.avatarDataUrl = res.user.avatar_data_url;
+      }
       saveSession(state.session);
       setBanner('ok', isRegister ? 'Account created and signed in.' : 'Signed in.');
       await refreshAll();
@@ -2934,6 +3218,7 @@ function attachHandlers() {
   document.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       stopActiveScanner();
+      state.profileMenuOpen = false;
       state.detailDeviceId = null;
       state.activeTab = (btn.dataset.tab as Tab) ?? 'home';
       render();
@@ -4822,7 +5107,7 @@ async function sendLiveHeartbeat() {
         const mapsLink = coords
           ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`
           : window.location.origin;
-        const msg = `⚠️ Low-Battery Alert from ${PROFILE_NAME} (Universal Phone Tracker): My phone battery is at ${info.batteryPercent}% and about to switch off. Last GPS location: ${mapsLink}`;
+        const msg = `⚠️ Low-Battery Alert from ${activeUserName()} (Universal Phone Tracker): My phone battery is at ${info.batteryPercent}% and about to switch off. Last GPS location: ${mapsLink}`;
         const waUrl = buildWhatsAppAlertUrl(
           state.safetyPrefs.lowBatteryContactPhone || state.lostModeDraft.ownerPhone || '',
           msg,
@@ -4869,6 +5154,26 @@ async function sendLiveHeartbeat() {
   }
 }
 
+async function pollLiveDeviceLocations() {
+  if (publicTrackToken || !state.session.accessToken || state.busy) return;
+  if (state.activeTab !== 'home' && state.activeTab !== 'devices' && state.activeTab !== 'travel') return;
+  try {
+    const res = await CompanionApi.listDevices(state.session.apiBaseUrl, state.session.accessToken);
+    const prevKey = JSON.stringify(
+      state.devices.map((d) => [d.id, d.last_known_location, d.battery_percent, d.network_status, d.last_seen_at]),
+    );
+    const nextKey = JSON.stringify(
+      res.devices.map((d) => [d.id, d.last_known_location, d.battery_percent, d.network_status, d.last_seen_at]),
+    );
+    if (prevKey !== nextKey) {
+      state.devices = res.devices;
+      safeBackgroundRender();
+    }
+  } catch {
+    // Ignore transient poll error
+  }
+}
+
 window.setInterval(() => {
   void pollLiveIncomingCommands();
 }, 3000);
@@ -4876,6 +5181,10 @@ window.setInterval(() => {
 window.setInterval(() => {
   void pollLiveFriendTrips();
 }, 6000);
+
+window.setInterval(() => {
+  void pollLiveDeviceLocations();
+}, 8000);
 
 window.setInterval(() => {
   void sendLiveHeartbeat();

@@ -66,7 +66,7 @@ export function createApp(options: CreateAppOptions) {
     res.status(200).json({
       status: 'ok',
       service: 'universal-phone-tracker-api',
-      version: '8.2.0',
+      version: '9.0.0',
       storage: storageMode,
       privacy_mode: 'no-ambient-audio-storage',
     });
@@ -82,6 +82,27 @@ export function createApp(options: CreateAppOptions) {
       apiKey: process.env.GOOGLE_MAPS_CLIENT_KEY || '',
       mapId: process.env.GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
     });
+  });
+  app.get('/api/firebase-config', (_req, res) => {
+    const candidates = [
+      path.resolve(__dirname, '..', 'firebase-applet-config.json'),
+      path.resolve(__dirname, '..', '..', 'firebase-applet-config.json'),
+      path.resolve(__dirname, '..', '..', '..', 'firebase-applet-config.json'),
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+      path.resolve(__dirname, '..', 'public', 'firebase-applet-config.json'),
+    ];
+    for (const p of candidates) {
+      if (fs.existsSync(p)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+          res.status(200).json(parsed);
+          return;
+        } catch {
+          // Try next candidate
+        }
+      }
+    }
+    res.status(404).json({ error: 'firebase_config_missing', message: 'Firebase Web config not found.' });
   });
   app.use('/api', createMapsProxyRouter());
 

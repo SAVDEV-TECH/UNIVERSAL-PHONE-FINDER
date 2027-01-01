@@ -10,6 +10,7 @@ export interface AlarmOptions {
 
 export interface PublicDevice {
   id: string;
+  tracker_code?: string;
   user_id: string;
   device_name: string;
   device_model?: string;
@@ -62,7 +63,14 @@ export interface DeviceEvent {
 }
 
 export interface AuthResponse {
-  user: { id: string; email_or_phone: string; status: string; created_at: string };
+  user: {
+    id: string;
+    email_or_phone: string;
+    display_name?: string | null;
+    avatar_data_url?: string | null;
+    status: string;
+    created_at: string;
+  };
   access_token: string;
   refresh_token: string;
   expires_in: number;
@@ -140,6 +148,12 @@ async function apiJson<T>(
 }
 
 export const CompanionApi = {
+  loginWithGoogle: (baseUrl: string, id_token: string) =>
+    apiJson<AuthResponse>(baseUrl, '/v1/auth/google', {
+      method: 'POST',
+      body: { id_token },
+    }),
+
   register: (baseUrl: string, email_or_phone: string, password: string) =>
     apiJson<AuthResponse>(baseUrl, '/v1/auth/register', {
       method: 'POST',
@@ -157,6 +171,9 @@ export const CompanionApi = {
       method: 'POST',
       body: { email_or_phone, password },
     }),
+
+  lookupDevices: (baseUrl: string, token: string, query: string) =>
+    apiJson<{ devices: PublicDevice[] }>(baseUrl, `/v1/devices/lookup?q=${encodeURIComponent(query)}`, { token }),
 
   registerDevice: (
     baseUrl: string,

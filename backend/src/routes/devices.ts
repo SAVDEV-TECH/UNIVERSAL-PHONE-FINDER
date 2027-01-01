@@ -109,6 +109,31 @@ export function createDevicesRouter(config: AppConfig, repo: Repository, now: ()
     }
   });
 
+  // GET /v1/devices/lookup?q=... — Instant lookup by Tracker ID (UPT-XXXX-XX), Phone Number, Name, or Model
+  router.get('/lookup', async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const q = String(req.query.q ?? '').trim();
+      const devices = (await repo.listDevicesByUser(req.userId!)).map(toPublicDevice);
+      if (!q) {
+        res.status(200).json({ devices });
+        return;
+      }
+      const qLower = q.toLowerCase();
+      const qDigits = q.replace(/\D/g, '');
+      const matched = devices.filter((d) => {
+        const hay = `${d.tracker_code} ${d.device_name} ${d.device_model} ${d.owner_contact_phone ?? ''} ${d.id}`.toLowerCase();
+        if (hay.includes(qLower)) return true;
+        if (qDigits.length >= 4 && d.owner_contact_phone) {
+          return d.owner_contact_phone.replace(/\D/g, '').includes(qDigits);
+        }
+        return false;
+      });
+      res.status(200).json({ devices: matched });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // PATCH /v1/devices/:id — Rename or update device telemetry, permissions, or Lost Phone Mode
   router.patch('/:id', async (req: AuthenticatedRequest, res, next) => {
     try {

@@ -121,7 +121,7 @@ fun SettingsScreen(
                     Text("Replay 10-Step Setup Guide")
                 }
                 Text(
-                    "Universal Phone Tracker v8.2.0 (Build 15)",
+                    "Universal Phone Tracker v9.0.0 (Build 16)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

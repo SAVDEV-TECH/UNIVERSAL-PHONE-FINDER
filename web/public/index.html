@@ -3,24 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Universal Phone Tracker v8.2</title>
-    <meta name="description" content="Executive Gold Worldwide Universal Phone Tracker — Car Navigation & Speed Alerts, Safe Arrival Check-In, Low-Battery WhatsApp Alert, Live Friend Trip Tracker, Don't-Touch & Intruder Selfie Anti-Theft, and 1-Tap SOS." />
+    <title>Universal Phone Tracker v9.0</title>
+    <meta name="description" content="Real-Time Worldwide Universal Phone Tracker — Sign in with Google, Live Continuous GPS Tracking, Tracker ID / Phone Number Lookup, Car Navigation & Speed Alerts, Live Friend Trip Tracker, and Anti-Theft." />
     <meta name="theme-color" content="#070b14" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Universal Phone Tracker" />
-    <link rel="manifest" href="./manifest.webmanifest?v=8.2" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=8.2" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=8.2" />
-    <link rel="stylesheet" href="./styles.css?v=8.2" />
+    <link rel="manifest" href="./manifest.webmanifest?v=9.0" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=9.0" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=9.0" />
+    <link rel="stylesheet" href="./styles.css?v=9.0" />
   </head>
   <body>
     <div id="app" class="app-shell">
       <noscript>JavaScript is required to use Universal Phone Tracker.</noscript>
     </div>
     <script>window.process = { env: { NODE_ENV: 'production' } };</script>
-    <script type="importmap">{ "imports": { "@googlemaps/js-api-loader": "/vendor/js-api-loader/index.js" } }</script>
-    <script type="module" src="./app.js?v=8.2"></script>
+    <script type="importmap">{ "imports": { "@googlemaps/js-api-loader": "/vendor/js-api-loader/index.js", "firebase/app": "/vendor/firebase/firebase-app.js", "firebase/auth": "/vendor/firebase/firebase-auth.js" } }</script>
+    <script type="module" src="./app.js?v=9.0"></script>
     <script>
       if ('serviceWorker' in navigator) {
         let reloadedForSw = false;
@@ -30,7 +30,7 @@
           window.location.reload();
         });
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js?v=8.2', { updateViaCache: 'none' }).catch(() => {});
+          navigator.serviceWorker.register('/sw.js?v=9.0', { updateViaCache: 'none' }).catch(() => {});
         });
       }
     </script>

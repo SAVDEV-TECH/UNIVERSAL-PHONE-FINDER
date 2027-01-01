@@ -59,6 +59,7 @@ export interface Device {
 
 export interface PublicDevice {
   id: string;
+  tracker_code: string;
   user_id: string;
   device_name: string;
   device_model: string;
@@ -184,9 +185,16 @@ export interface AutomationRuleRecord {
   created_at: string;
 }
 
+export function computeTrackerCode(deviceId: string): string {
+  const clean = deviceId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const padded = (clean + '000000').slice(0, 6);
+  return `UPT-${padded.slice(0, 4)}-${padded.slice(4, 6)}`;
+}
+
 export function toPublicDevice(d: Device): PublicDevice {
   return {
     id: d.id,
+    tracker_code: computeTrackerCode(d.id),
     user_id: d.user_id,
     device_name: d.device_name,
     device_model: d.device_model ?? `${d.platform.toUpperCase()} Device`,
@@ -195,7 +203,7 @@ export function toPublicDevice(d: Device): PublicDevice {
     has_push_token: Boolean(d.push_token_ref),
     battery_percent: d.battery_percent ?? null,
     network_status: d.network_status ?? (d.push_token_ref ? 'Online' : 'Offline'),
-    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Chrome App v6.1' : 'Installed v6.1'),
+    app_install_status: d.app_install_status ?? (d.platform === 'web' ? 'Chrome App v9.0' : 'Installed v9.0'),
     permissions_ready: d.permissions_ready ?? Boolean(d.push_token_ref),
     location_sharing_enabled: d.location_sharing_enabled ?? false,
     last_known_location: d.location_sharing_enabled ? (d.last_known_location ?? null) : null,

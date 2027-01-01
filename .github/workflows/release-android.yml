@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v8.2.0)'
+        description: 'Release tag (e.g. v9.0.0)'
         required: true
-        default: 'v8.2.0'
+        default: 'v9.0.0'
 
 permissions:
   contents: write
@@ -51,16 +51,15 @@ jobs:
           SHA_AAB=$(sha256sum "${AAB_OUT}" | awk '{print $1}')
 
           NOTES=$(cat <<EOF
-          ## Universal Phone Tracker ${TAG_NAME} — Executive Gold Edition (APK + Play Store Kit)
+          ## Universal Phone Tracker ${TAG_NAME} — Real-Time Google Sign-In Edition (APK + Play Store Kit)
 
           Includes installable Android APK (\`com.savdevtech.universalphonetracker\`), Google Play Store App Bundle (\`.aab\`), 512x512 Executive Gold Globe Icon, and 1024x500 Play Store Feature Graphic Banner.
 
           ### What's New in ${TAG_NAME}
-          - **1-Tap Safe Arrival Check-In (Web & Android)**: Tap once when you arrive to send *"I arrived safely"* + your exact live Google Maps pin to family on WhatsApp.
-          - **Car Speed Limit Alert (Web & Android)**: Choose your speed limit (\`60\`, \`80\`, \`100\`, \`120 km/h\`, or \`Off\`) inside Car Dashboard Mode — plays an instant audio/voice warning and flashes an overspeed banner if your real GPS speed exceeds the limit.
-          - **Low-Battery Auto-WhatsApp Alert (<= 15%)**: Automatically saves your last GPS pin and alerts you with a 1-tap WhatsApp message before your phone battery dies, plus a manual test button anytime.
-          - **Official Free Download Page & 30-Day Stay-Signed-In Sessions**: Share https://universal-phone-tracker.cloud.run/download for 1-tap free installs, with automatic silent token renewal and zero expired-token errors.
-          - **Native Android Car Dashboard & Live Friend Tracker**: Built directly into the Android APK — real GPS speedometer, keep-screen-awake Car Mode, turn-by-turn Google Maps navigation, and consent-based Live Friend Trip tracking.
+          - **Real Sign in with Google (Firebase Auth + Admin SDK)**: Sign in with your Google account on the login screen or right from the top-right profile picture menu — each user sees their own Google name & photo and tracks their own real devices privately in Cloud Firestore.
+          - **Live Continuous Real-Time GPS Tracking**: Stream real-time GPS updates across your signed-in phones and watch live position changes every few seconds on Google Maps.
+          - **Instant Phone Number / Name / Tracker ID (\`UPT-XXXX-XX\`) Lookup**: Every registered phone gets a unique Tracker ID and optional saved phone number — type it anytime to immediately view its **ONLINE Live GPS** or **OFFLINE Last-Known GPS**.
+          - **1-Tap Safe Arrival Check-In, Car Speed Limit Alert & Low-Battery Auto-WhatsApp Alert**: Included across both Web/Chrome App and native Android APK.
           - **Intruder Selfie Alert + SIM-Card & Offline Last-Gasp Helper**: Auto-captures a front-camera photo when Don't-Touch Anti-Theft fires, monitors Android SIM-card state, and saves automatic Last-Gasp GPS + Battery snapshots on low battery or signal drop.
           - **Complete Google Play Store Submission Pack**: Hosted Privacy Policy at https://universal-phone-tracker.cloud.run/privacy-policy, \`${AAB_OUT}\`, \`${ICON_OUT}\`, \`${BANNER_OUT}\`, and ready-to-paste copy in \`docs/PLAY_STORE_LISTING_ASSETS.md\`.
 

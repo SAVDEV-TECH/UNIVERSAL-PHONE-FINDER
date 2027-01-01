@@ -1,6 +1,6 @@
 {
   "name": "universal-phone-tracker-web",
-  "version": "8.2.0",
+  "version": "9.0.0",
   "description": "Universal Phone Tracker — Worldwide GPS, Car Navigation, Live Friend Trip & Anti-Theft Dashboard",
   "private": true,
   "type": "module",
@@ -13,6 +13,8 @@
   "devDependencies": {
     "@googlemaps/js-api-loader": "^2.1.3",
     "@types/google.maps": "^3.67.1",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.1",
     "typescript": "^5.7.2"
   }
 }

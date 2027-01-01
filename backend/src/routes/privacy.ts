@@ -153,7 +153,7 @@ export function createPrivacyRouter(repo: Repository, now: () => number): Router
           avatar_data_url: z
             .string()
             .max(200_000)
-            .refine((v) => v.startsWith('data:image/'), 'Avatar must be a valid data:image/* URL')
+            .refine((v) => v.startsWith('data:image/') || v.startsWith('https://'), 'Avatar must be a valid image URL')
             .nullable()
             .optional(),
         })
